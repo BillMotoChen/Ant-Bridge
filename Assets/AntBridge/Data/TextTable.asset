@@ -15,3 +15,5 @@ MonoBehaviour:
   entries:
   - key: level_title
     english: Level {0}
+  - key: level_clear
+    english: Level Clear!

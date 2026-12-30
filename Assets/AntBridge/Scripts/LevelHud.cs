@@ -1,20 +1,51 @@
+using PrimeTween;
 using TMPro;
 using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>Shows the level number at the top of the screen.</summary>
+    /// <summary>Level number, progress bar and the window shown after winning.</summary>
     public class LevelHud : MonoBehaviour
     {
         private const string LevelTitleKey = "level_title";
+        private const string LevelClearKey = "level_clear";
 
         [SerializeField] private TextTable textTable;
         [SerializeField] private TMP_Text levelLabel;
-        [SerializeField, Min(1)] private int levelNumber = 1;
+        [Tooltip("Orange part of the progress bar. Its right anchor moves from 0 to 1.")]
+        [SerializeField] private RectTransform progressFill;
 
-        private void Awake()
+        [Header("Win window")]
+        [SerializeField] private GameObject winScreen;
+        [SerializeField] private RectTransform winPanel;
+        [SerializeField] private TMP_Text winLabel;
+
+        [Header("Animation")]
+        [SerializeField] private TweenSettings progressMove = new(0.25f, Ease.OutQuad);
+        [SerializeField] private TweenSettings panelAppear = new(0.35f, Ease.OutBack);
+
+        public void ShowLevel(int levelNumber)
         {
             levelLabel.SetText(textTable.Get(LevelTitleKey), levelNumber);
+            Tween.StopAll(onTarget: winPanel);
+            winScreen.SetActive(false);
+        }
+
+        public void ShowProgress(int delivered, int total)
+        {
+            float progress = total > 0 ? (float)delivered / total : 0f;
+            progressFill.gameObject.SetActive(progress > 0f);
+            Tween.StopAll(onTarget: progressFill);
+            if (progress <= 0f) progressFill.anchorMax = new Vector2(0f, 1f);
+            else Tween.UIAnchorMax(progressFill, new TweenSettings<Vector2>(new Vector2(progress, 1f), progressMove));
+        }
+
+        public void ShowWin()
+        {
+            winLabel.SetText(textTable.Get(LevelClearKey));
+            winScreen.SetActive(true);
+            winPanel.localScale = Vector3.zero;
+            Tween.Scale(winPanel, new TweenSettings<Vector3>(Vector3.one, panelAppear));
         }
     }
 }

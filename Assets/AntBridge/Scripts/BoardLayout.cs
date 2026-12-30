@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AntBridge
+{
+    /// <summary>Where everything stands on the board. Matches the size of the 3D models.</summary>
+    public static class BoardLayout
+    {
+        public const int SquadSize = 6;
+        public const float ShoreHeight = 0.86f;
+        public const float GrassHeight = 0.9f;
+
+        private const float TrayFloor = ShoreHeight + 0.3f;
+        private const float BridgeTop = 1.2f;       // walking on top of the lying ants
+        private const float BridgeAntHeight = 0.79f;
+        private const float ColumnWidth = 2.98f;
+        private const float SlotZ = -4.85f;
+        private const float LaneZ = -8.05f;
+        private const float SlotLaneBorder = -6.1f; // taps nearer than this belong to the lanes
+        private const float ShoreEdge = -1f;
+        private const float FirstIslandZ = 2.83f;
+        private const float IslandStep = 5.62f;
+        private const float IslandHalfDepth = 1.75f;
+        private const float WaterGap = FirstIslandZ - IslandHalfDepth - ShoreEdge;
+        private const float WalkSide = 0.3f;        // ants keep to one side, so the two directions do not collide
+
+        private static readonly Vector3 DoorFront = new(2.1f, ShoreHeight, -3.45f);
+        private static readonly Vector3 Door = new(3.15f, ShoreHeight, -3.5f);
+
+        private static float ColumnX(int column) => (column - 1) * ColumnWidth;
+
+        // Six things in two rows of three. 0-2 is the front row (closer to the camera).
+        private static Vector3 InGroup(int index, float width, float depth) =>
+            new((index % 3 - 1) * width, 0f, index < 3 ? -depth : depth);
+
+        public static Vector3 SlotTray(int slot) => new(ColumnX(slot), ShoreHeight, SlotZ);
+        public static Vector3 LaneTray(int lane) => new(ColumnX(lane), ShoreHeight, LaneZ);
+        public static Vector3 Island(int island) => new(0f, 0f, FirstIslandZ + island * IslandStep);
+
+        public static Vector3 InSlot(int slot, int ant) =>
+            new Vector3(ColumnX(slot), TrayFloor, SlotZ - 0.2f) + InGroup(ant, 0.86f, 0.45f);
+
+        public static Vector3 InLane(int lane, int place, int ant) =>
+            new Vector3(ColumnX(lane), TrayFloor, -7.37f - place * 1.86f) + InGroup(ant, 0.86f, 0.45f);
+
+        public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food)
+        {
+            float x = lineCount == 1 ? 0f : Mathf.Lerp(-2.75f, 2.75f, line / (lineCount - 1f));
+            float z = pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f));
+            return Island(island) + new Vector3(x, GrassHeight, z) + InGroup(food, 0.8f, 0.38f);
+        }
+
+        // The land edge where a bridge starts.
+        private static float NearEdge(int bridge) =>
+            bridge == 0 ? ShoreEdge : FirstIslandZ + (bridge - 1) * IslandStep + IslandHalfDepth;
+
+        private static float LandHeight(int bridge) => bridge == 0 ? ShoreHeight : GrassHeight;
+
+        /// <summary>Ants 0-1 are the row closest to the shore.</summary>
+        public static Vector3 InBridge(int bridge, int ant) =>
+            new(ant % 2 == 0 ? -0.48f : 0.48f, BridgeAntHeight, NearEdge(bridge) - 0.42f + ant / 2 * 0.94f);
+
+        public static Vector3 BridgeMarker(int bridge) => new(0f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
+        public static Vector3 RecallMarker(int bridge) => new(1.45f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
+
+        /// <summary>Adds the way from the shore over the bridges, ending on the far side of the last one.</summary>
+        public static void AddWayOut(List<Vector3> path, int bridgeCount)
+        {
+            for (int i = 0; i < bridgeCount; i++)
+            {
+                path.Add(new Vector3(-WalkSide, LandHeight(i), NearEdge(i) - 1.5f));
+                path.Add(new Vector3(-WalkSide, BridgeTop, NearEdge(i) - 0.6f));
+                path.Add(new Vector3(-WalkSide, BridgeTop, NearEdge(i) + WaterGap));
+                path.Add(new Vector3(-WalkSide, GrassHeight, NearEdge(i) + WaterGap + 0.35f));
+            }
+        }
+
+        /// <summary>Adds the way back to the shore, starting on the far side of the last bridge.</summary>
+        public static void AddWayBack(List<Vector3> path, int bridgeCount)
+        {
+            for (int i = bridgeCount - 1; i >= 0; i--)
+            {
+                path.Add(new Vector3(WalkSide, GrassHeight, NearEdge(i) + WaterGap + 0.35f));
+                path.Add(new Vector3(WalkSide, BridgeTop, NearEdge(i) + WaterGap));
+                path.Add(new Vector3(WalkSide, BridgeTop, NearEdge(i) - 0.6f));
+                path.Add(new Vector3(WalkSide, LandHeight(i), NearEdge(i) - 1.5f));
+            }
+        }
+
+        /// <summary>Adds the way over the ants that already lie in this bridge, to one ant's own spot.</summary>
+        public static void AddWayIntoBridge(List<Vector3> path, int bridge, int ant)
+        {
+            Vector3 spot = InBridge(bridge, ant);
+            path.Add(new Vector3(spot.x, LandHeight(bridge), NearEdge(bridge) - 1.5f));
+            if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, NearEdge(bridge) - 0.6f));
+            if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, spot.z - 0.3f));
+            path.Add(spot);
+        }
+
+        public static void AddWayOutOfBridge(List<Vector3> path, int bridge, int ant)
+        {
+            Vector3 spot = InBridge(bridge, ant);
+            if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, spot.z - 0.3f));
+            if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, NearEdge(bridge) - 0.6f));
+            path.Add(new Vector3(spot.x, LandHeight(bridge), NearEdge(bridge) - 1.5f));
+        }
+
+        public static void AddWayHome(List<Vector3> path)
+        {
+            path.Add(DoorFront);
+            path.Add(Door);
+        }
+
+        /// <summary>Which column (lane or slot) was tapped. Returns false when the tap is not on a tray.</summary>
+        public static bool TryGetTray(Ray ray, out int column, out bool isLane)
+        {
+            Vector3 point = OnPlane(ray, TrayFloor);
+            column = Mathf.RoundToInt(point.x / ColumnWidth) + 1;
+            isLane = point.z < SlotLaneBorder;
+            return column is >= 0 and <= 2 && point.z > LaneZ - 2.2f && point.z < SlotZ + 1.6f;
+        }
+
+        public static bool IsNear(Ray ray, Vector3 target, float radius)
+        {
+            Vector3 point = OnPlane(ray, target.y);
+            return (point - target).sqrMagnitude < radius * radius;
+        }
+
+        private static Vector3 OnPlane(Ray ray, float height) =>
+            ray.GetPoint((height - ray.origin.y) / ray.direction.y);
+    }
+}

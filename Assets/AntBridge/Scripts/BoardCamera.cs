@@ -18,7 +18,7 @@ namespace AntBridge
         private readonly Vector3[] corners = new Vector3[4];
         private Camera cam;
         private Rect lastArea;
-        private Vector2Int lastScreen;
+        private Vector2 lastScreen;
 
         private void Awake() => cam = GetComponent<Camera>();
 
@@ -27,10 +27,11 @@ namespace AntBridge
             // Overlay canvas: world corners are screen pixels.
             playArea.GetWorldCorners(corners);
             Rect area = Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
-            if (area == lastArea && Screen.width == lastScreen.x && Screen.height == lastScreen.y) return;
+            var screen = new Vector2(cam.pixelWidth, cam.pixelHeight);
+            if (area == lastArea && screen == lastScreen) return;
 
             lastArea = area;
-            lastScreen = new Vector2Int(Screen.width, Screen.height);
+            lastScreen = screen;
             Fit(cam, area, lastScreen);
         }
 

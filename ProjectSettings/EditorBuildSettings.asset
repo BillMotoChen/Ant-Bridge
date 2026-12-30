@@ -6,8 +6,8 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/AntBridge/Scenes/Level01.unity
-    guid: ae58ea3b36542444baf772b69ce8ad33
+    path: Assets/AntBridge/Scenes/Game.unity
+    guid: 66a818d1801ce4967bba2441c16f880c
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

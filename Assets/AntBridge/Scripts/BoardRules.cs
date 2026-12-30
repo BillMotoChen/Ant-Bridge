@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+
+namespace AntBridge
+{
+    /// <summary>One group of 6 ants.</summary>
+    public class Squad
+    {
+        public readonly AntType Type;
+        public Squad(AntType type) => Type = type;
+    }
+
+    /// <summary>A squad left its slot to carry one pile of food home.</summary>
+    public readonly struct Haul
+    {
+        public readonly Squad Squad;
+        public readonly int Island, Line, Pile;
+
+        public Haul(Squad squad, int island, int line, int pile)
+        {
+            Squad = squad;
+            Island = island;
+            Line = line;
+            Pile = pile;
+        }
+    }
+
+    /// <summary>
+    /// The rules of the puzzle, with no graphics. Results are decided at once; LevelBoard then shows them.
+    /// Island 0 is the first island. Bridge i connects island i to the land before it.
+    /// </summary>
+    public class BoardRules
+    {
+        private readonly LevelData level;
+        private readonly Squad[][] lanes;
+        private readonly int[] laneFront;
+        private readonly Squad[] slots;
+        private readonly Squad[] bridges;
+        private readonly int[][] lineFront; // [island][line] = index of the front pile that is still there
+
+        /// <summary>Food trips started by the last action, in order.</summary>
+        public readonly List<Haul> Hauls = new();
+
+        public int PilesLeft { get; private set; }
+        public bool IsWon => PilesLeft == 0;
+        public int SlotCount => slots.Length;
+        public int BridgeCount => bridges.Length;
+        public int LaneCount => lanes.Length;
+
+        public BoardRules(LevelData level)
+        {
+            this.level = level;
+            slots = new Squad[level.SlotCount];
+            bridges = new Squad[level.BridgeCount];
+            laneFront = new int[level.Lanes.Count];
+            lanes = new Squad[level.Lanes.Count][];
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                List<AntType> squads = level.Lanes[i].squads;
+                lanes[i] = new Squad[squads.Count];
+                for (int j = 0; j < squads.Count; j++) lanes[i][j] = new Squad(squads[j]);
+            }
+
+            lineFront = new int[level.Islands.Count][];
+            for (int i = 0; i < lineFront.Length; i++)
+            {
+                List<LevelData.FoodLine> lines = level.Islands[i].foodLines;
+                lineFront[i] = new int[lines.Count];
+                foreach (LevelData.FoodLine line in lines) PilesLeft += line.piles.Count;
+            }
+        }
+
+        public Squad SquadInSlot(int slot) => slots[slot];
+        public Squad SquadInBridge(int bridge) => bridges[bridge];
+        public int SquadsInLane(int lane) => lanes[lane].Length - laneFront[lane];
+
+        /// <summary>Squad waiting in a lane. Place 0 is the front.</summary>
+        public Squad SquadInLane(int lane, int place) => lanes[lane][laneFront[lane] + place];
+
+        /// <summary>How many islands can be reached from the shore right now.</summary>
+        public int ReachableIslands
+        {
+            get
+            {
+                int count = 0;
+                while (count < bridges.Length && bridges[count] != null) count++;
+                return count;
+            }
+        }
+
+        public bool CanDispatch(int lane, int slot) => SquadsInLane(lane) > 0 && slots[slot] == null;
+        public bool CanReachBridge(int bridge) => bridge <= ReachableIslands;
+        public bool CanBuild(int slot, int bridge) => slots[slot] != null && bridges[bridge] == null && CanReachBridge(bridge);
+        public bool CanRecall(int bridge, int slot) => bridges[bridge] != null && slots[slot] == null && CanReachBridge(bridge);
+
+        /// <summary>Sends the front squad of a lane to an empty slot.</summary>
+        public void Dispatch(int lane, int slot)
+        {
+            slots[slot] = lanes[lane][laneFront[lane]++];
+            StartHauls();
+        }
+
+        /// <summary>Turns the squad in a slot into a bridge.</summary>
+        public void Build(int slot, int bridge)
+        {
+            bridges[bridge] = slots[slot];
+            slots[slot] = null;
+            StartHauls();
+        }
+
+        /// <summary>Takes a bridge apart; its squad goes back to an empty slot.</summary>
+        public void Recall(int bridge, int slot)
+        {
+            slots[slot] = bridges[bridge];
+            bridges[bridge] = null;
+            StartHauls();
+        }
+
+        // Every waiting squad that can reach food of its own color goes to get it. Taking a pile
+        // can free the one behind it, so keep looking until nobody moves.
+        private void StartHauls()
+        {
+            Hauls.Clear();
+            bool moved = true;
+            while (moved)
+            {
+                moved = false;
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    if (slots[slot] == null || !TryTakePile(slots[slot])) continue;
+                    slots[slot] = null;
+                    moved = true;
+                }
+            }
+        }
+
+        private bool TryTakePile(Squad squad)
+        {
+            int reachable = ReachableIslands;
+            for (int island = 0; island < reachable; island++)
+            {
+                List<LevelData.FoodLine> lines = level.Islands[island].foodLines;
+                for (int line = 0; line < lines.Count; line++)
+                {
+                    int front = lineFront[island][line];
+                    if (front >= lines[line].piles.Count || lines[line].piles[front] != squad.Type) continue;
+                    lineFront[island][line]++;
+                    PilesLeft--;
+                    Hauls.Add(new Haul(squad, island, line, front));
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
