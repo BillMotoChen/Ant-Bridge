@@ -215,6 +215,12 @@ namespace AntBridge.EditorTools
             camera.transform.rotation = Quaternion.Euler(56f, 0f, 0f);
             camera.transform.position = new Vector3(0f, 0.5f, -2.2f) - camera.transform.forward * 46f;
 
+            AddSunAndAmbient();
+            return camera;
+        }
+
+        public static void AddSunAndAmbient()
+        {
             var light = new GameObject("Sun").AddComponent<Light>();
             light.type = LightType.Directional;
             light.color = new Color32(0xFF, 0xF6, 0xE6, 0xFF);
@@ -225,7 +231,6 @@ namespace AntBridge.EditorTools
 
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.68f, 0.7f, 0.76f);
-            return camera;
         }
 
         // Models face +Z after import. Turn them so that they face the camera.
