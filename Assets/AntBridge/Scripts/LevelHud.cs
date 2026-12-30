@@ -9,11 +9,15 @@ namespace AntBridge
     {
         private const string LevelTitleKey = "level_title";
         private const string LevelClearKey = "level_clear";
+        private const float DisabledAlpha = 0.5f;
 
         [SerializeField] private TextTable textTable;
         [SerializeField] private TMP_Text levelLabel;
         [Tooltip("Orange part of the progress bar. Its right anchor moves from 0 to 1.")]
         [SerializeField] private RectTransform progressFill;
+
+        [Tooltip("Faded while there is nothing to undo.")]
+        [SerializeField] private CanvasGroup undoButton;
 
         [Header("Win window")]
         [SerializeField] private GameObject winScreen;
@@ -38,6 +42,12 @@ namespace AntBridge
             Tween.StopAll(onTarget: progressFill);
             if (progress <= 0f) progressFill.anchorMax = new Vector2(0f, 1f);
             else Tween.UIAnchorMax(progressFill, new TweenSettings<Vector2>(new Vector2(progress, 1f), progressMove));
+        }
+
+        public void ShowUndoAvailable(bool isAvailable)
+        {
+            undoButton.alpha = isAvailable ? 1f : DisabledAlpha;
+            undoButton.interactable = isAvailable;
         }
 
         public void ShowWin()

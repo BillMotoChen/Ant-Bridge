@@ -20,7 +20,6 @@ namespace AntBridge
         // One squad on screen.
         private class SquadView
         {
-            public Squad Squad;
             public readonly Ant[] Ants = new Ant[BoardLayout.SquadSize];
             public readonly Queue<IEnumerator> Steps = new();
             public bool IsActing;
@@ -54,6 +53,8 @@ namespace AntBridge
         private readonly List<BridgeView> bridges = new();
         private readonly List<Vector3> path = new();
         private SquadView[] slotUsers = Array.Empty<SquadView>(); // squads still standing in a slot
+        private readonly Stack<BoardRules> history = new(); // states before each move
+        private LevelData level;
         private PrefabPool pool;
         private BoardRules rules;
         private Squad selected;
@@ -63,6 +64,7 @@ namespace AntBridge
         /// <summary>Delivered food, total food.</summary>
         public event Action<int, int> FoodDelivered;
         public event Action LevelCompleted;
+        public event Action<bool> UndoAvailableChanged;
 
         private void Awake()
         {
@@ -74,7 +76,22 @@ namespace AntBridge
         private void OnDisable() => tapArea.Tapped -= OnTapped;
 
         /// <summary>Clears the board and sets up a level.</summary>
-        public void Load(LevelData level)
+        public void Load(LevelData levelData)
+        {
+            level = levelData;
+            history.Clear();
+            Show(new BoardRules(level));
+        }
+
+        /// <summary>Takes back the last move.</summary>
+        public void Undo()
+        {
+            if (history.Count == 0 || deliveredFood == totalFood) return;
+            Show(history.Pop());
+        }
+
+        // Puts everything where it belongs in this state, without animation.
+        private void Show(BoardRules state)
         {
             StopAllCoroutines();
             Tween.CompleteAll(onTarget: house);
@@ -84,28 +101,37 @@ namespace AntBridge
             slotTrays.Clear();
             bridges.Clear();
             selected = null;
-            rules = new BoardRules(level);
+            rules = state;
             slotUsers = new SquadView[rules.SlotCount];
 
             for (int i = 0; i < rules.SlotCount; i++) slotTrays.Add(Spawn(slotTray, BoardLayout.SlotTray(i)));
             for (int i = 0; i < level.Lanes.Count; i++)
             {
                 Spawn(laneTray, BoardLayout.LaneTray(i));
-                for (int j = 0; j < rules.SquadsInLane(i); j++) SpawnSquad(rules.SquadInLane(i, j), i, j);
+                for (int j = 0; j < rules.SquadsInLane(i); j++) SpawnInLane(rules.SquadInLane(i, j), i, j);
             }
 
+            for (int i = 0; i < rules.SlotCount; i++)
+                if (rules.SquadInSlot(i) != null) slotUsers[i] = SpawnInSlot(rules.SquadInSlot(i), i);
+
+            deliveredFood = totalFood = 0; // counted while the islands are filled
             for (int i = 0; i < level.Islands.Count; i++) SpawnIsland(level.Islands[i], i);
             for (int i = 0; i < rules.BridgeCount; i++)
+            {
+                bool isBuilt = rules.SquadInBridge(i) != null;
+                if (isBuilt) SpawnInBridge(rules.SquadInBridge(i), i);
                 bridges.Add(new BridgeView
                 {
+                    IsReady = isBuilt,
+                    IsClear = !isBuilt,
                     Marker = SpawnMarker(bridgeMarker, BoardLayout.BridgeMarker(i)),
                     RecallMarker = SpawnMarker(recallMarker, BoardLayout.RecallMarker(i))
                 });
+            }
 
-            deliveredFood = 0;
-            totalFood = piles.Count * BoardLayout.SquadSize;
             RefreshMarkers();
             FoodDelivered?.Invoke(deliveredFood, totalFood);
+            UndoAvailableChanged?.Invoke(history.Count > 0);
         }
 
         private Transform Spawn(GameObject prefab, Vector3 position) =>
@@ -118,17 +144,41 @@ namespace AntBridge
             return pool.Get(prefab, position - view.forward * 1.5f, view.rotation).transform;
         }
 
-        private void SpawnSquad(Squad squad, int lane, int place)
+        private void SpawnInLane(Squad squad, int lane, int place)
         {
-            var view = new SquadView { Squad = squad };
-            for (int i = 0; i < BoardLayout.SquadSize; i++)
-            {
-                Vector3 position = BoardLayout.InLane(lane, place, i);
-                view.Ants[i] = pool.Get(squad.Type.AntPrefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
-                view.Ants[i].Setup(settings, position);
-            }
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad, BoardLayout.InLane(lane, place, i));
+        }
 
+        private SquadView SpawnInSlot(Squad squad, int slot)
+        {
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad, BoardLayout.InSlot(slot, i));
+            return view;
+        }
+
+        private void SpawnInBridge(Squad squad, int bridge)
+        {
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++)
+            {
+                view.Ants[i] = SpawnAnt(squad, BoardLayout.InBridge(bridge, i));
+                view.Ants[i].LieDownAtOnce();
+            }
+        }
+
+        private SquadView AddSquad(Squad squad)
+        {
+            var view = new SquadView();
             squads.Add(squad, view);
+            return view;
+        }
+
+        private Ant SpawnAnt(Squad squad, Vector3 position)
+        {
+            Ant ant = pool.Get(squad.Type.AntPrefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
+            ant.Setup(settings, position);
+            return ant;
         }
 
         private void SpawnIsland(LevelData.Island data, int index)
@@ -142,6 +192,13 @@ namespace AntBridge
                 List<AntType> types = data.foodLines[line].piles;
                 for (int pile = 0; pile < types.Count; pile++)
                 {
+                    totalFood += BoardLayout.SquadSize;
+                    if (rules.IsPileTaken(index, line, pile))
+                    {
+                        deliveredFood += BoardLayout.SquadSize;
+                        continue;
+                    }
+
                     var foods = new GameObject[BoardLayout.SquadSize];
                     for (int i = 0; i < foods.Length; i++)
                     {
@@ -155,6 +212,56 @@ namespace AntBridge
         }
 
         private static int PileKey(int island, int line, int pile) => island * 10000 + line * 100 + pile;
+
+        // ---------- Tutorial and undo ----------
+
+        // Each move is one step, so undo also takes the tutorial back one step.
+        private LevelData.TutorialStep CurrentStep =>
+            history.Count < level.Tutorial.Count ? level.Tutorial[history.Count] : null;
+
+        private bool IsAllowed(LevelData.TapTarget target, int index)
+        {
+            LevelData.TutorialStep step = CurrentStep;
+            return step == null || (step.target == target && step.index == index);
+        }
+
+        /// <summary>Where the tutorial finger should point. False when there is nothing to tap right now.</summary>
+        public bool TryGetTutorialPoint(out Vector3 point)
+        {
+            point = default;
+            LevelData.TutorialStep step = rules != null && !rules.IsWon ? CurrentStep : null;
+            if (step == null) return false;
+
+            switch (step.target)
+            {
+                case LevelData.TapTarget.Lane:
+                    point = BoardLayout.LaneTapPoint(step.index);
+                    return rules.SquadsInLane(step.index) > 0 && FindFreeSlot() >= 0;
+                case LevelData.TapTarget.RecallButton:
+                    BridgeView bridge = bridges[step.index];
+                    point = bridge.RecallMarker.position;
+                    return bridge.RecallMarker.gameObject.activeSelf && !bridge.RecallRequested;
+                default:
+                    int builder = FindBuilderSlot();
+                    bool isChosen = builder >= 0 && rules.SquadInSlot(builder).Type == step.squad;
+                    point = isChosen ? bridges[step.index].Marker.position : BoardLayout.SlotTapPoint(FindSlotOf(step.squad));
+                    return true;
+            }
+        }
+
+        private int FindSlotOf(AntType type)
+        {
+            for (int i = 0; i < rules.SlotCount; i++)
+                if (rules.SquadInSlot(i) != null && rules.SquadInSlot(i).Type == type) return i;
+            return 0;
+        }
+
+        // Call right before a move changes the rules.
+        private void Remember()
+        {
+            history.Push(new BoardRules(rules));
+            UndoAvailableChanged?.Invoke(true);
+        }
 
         // ---------- Taps ----------
 
@@ -185,7 +292,7 @@ namespace AntBridge
 
         private void TryDispatch(int lane)
         {
-            if (lane >= rules.LaneCount || rules.SquadsInLane(lane) == 0) return;
+            if (lane >= rules.LaneCount || rules.SquadsInLane(lane) == 0 || !IsAllowed(LevelData.TapTarget.Lane, lane)) return;
 
             int slot = FindFreeSlot();
             if (slot < 0)
@@ -195,6 +302,7 @@ namespace AntBridge
             }
 
             SquadView squad = squads[rules.SquadInLane(lane, 0)];
+            Remember();
             rules.Dispatch(lane, slot);
             slotUsers[slot] = squad;
             Act(squad, WalkToSlot(squad, slot));
@@ -211,11 +319,13 @@ namespace AntBridge
         {
             if (slot >= rules.SlotCount || rules.SquadInSlot(slot) == null) return;
             Squad squad = rules.SquadInSlot(slot);
+            if (CurrentStep != null && CurrentStep.squad != squad.Type) return;
             Select(squad == selected ? null : squad);
         }
 
         private void TryBuild(int bridge)
         {
+            if (!IsAllowed(LevelData.TapTarget.BridgeSite, bridge)) return;
             int slot = FindBuilderSlot();
             if (slot < 0 || !rules.CanBuild(slot, bridge))
             {
@@ -225,6 +335,7 @@ namespace AntBridge
 
             SquadView squad = squads[rules.SquadInSlot(slot)];
             Select(null);
+            Remember();
             rules.Build(slot, bridge);
             ReserveBridges(bridge);
             Act(squad, BecomeBridge(squad, bridge));
@@ -249,6 +360,7 @@ namespace AntBridge
 
         private void RequestRecall(int bridge)
         {
+            if (!IsAllowed(LevelData.TapTarget.RecallButton, bridge)) return;
             if (FindFreeSlot() < 0) ShakeSlots();
             else bridges[bridge].RecallRequested = true;
         }
@@ -264,6 +376,7 @@ namespace AntBridge
             }
 
             SquadView squad = squads[rules.SquadInBridge(bridge)];
+            Remember();
             rules.Recall(bridge, slot);
             bridges[bridge].IsReady = false;
             bridges[bridge].IsClear = false;

@@ -68,6 +68,15 @@ namespace AntBridge
             Play(Bridge);
         }
 
+        /// <summary>Puts the ant straight into the lying pose, without moving there first.</summary>
+        public void LieDownAtOnce()
+        {
+            LieDown();
+            lean = targetLean;
+            scale = targetScale;
+            ApplyPose();
+        }
+
         public void PickUp(Transform item)
         {
             food = item;

@@ -134,8 +134,31 @@ namespace AntBridge.EditorTools
                 islands.GetArrayElementAtIndex(0).FindPropertyRelative("decoration").objectReferenceValue = null;
                 islands.GetArrayElementAtIndex(1).FindPropertyRelative("foodLines").arraySize = 0;
                 islands.GetArrayElementAtIndex(1).FindPropertyRelative("decoration").objectReferenceValue = sweets;
+                SetTutorial(data.FindProperty("tutorial"), blue, yellow);
             });
             return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first));
+        }
+
+        // Send blue, make it a bridge, let red carry, then swap the bridge so blue can carry too.
+        public static void SetTutorial(SerializedProperty steps, AntType blue, AntType yellow)
+        {
+            var taps = new (LevelData.TapTarget target, int index, AntType squad)[]
+            {
+                (LevelData.TapTarget.Lane, 0, null),
+                (LevelData.TapTarget.BridgeSite, 0, blue),
+                (LevelData.TapTarget.Lane, 0, null),
+                (LevelData.TapTarget.Lane, 1, null),
+                (LevelData.TapTarget.RecallButton, 0, null),
+                (LevelData.TapTarget.BridgeSite, 0, yellow)
+            };
+            steps.arraySize = taps.Length;
+            for (int i = 0; i < taps.Length; i++)
+            {
+                SerializedProperty step = steps.GetArrayElementAtIndex(i);
+                step.FindPropertyRelative("target").enumValueIndex = (int)taps[i].target;
+                step.FindPropertyRelative("index").intValue = taps[i].index;
+                step.FindPropertyRelative("squad").objectReferenceValue = taps[i].squad;
+            }
         }
 
         private static AntType GetAntType(string color, string food, float foodHalfHeight)
@@ -258,7 +281,7 @@ namespace AntBridge.EditorTools
             var bottom = new Vector2(0.5f, 0f);
             IconButton("Pause Button", "Icon_Pause", safe, topLeft, new Vector2(14f, -10f), new Vector2(44f, 46f));
             Button restart = AddButton(IconButton("Restart Button", "Icon_Restart", safe, topRight, new Vector2(-14f, -10f), new Vector2(44f, 46f)));
-            IconButton("Undo Button", "Icon_Undo", safe, bottom, new Vector2(-63f, 10f), new Vector2(110f, 46f));
+            Button undo = AddButton(IconButton("Undo Button", "Icon_Undo", safe, bottom, new Vector2(-63f, 10f), new Vector2(110f, 46f)));
             IconButton("Hint Button", "Icon_Hint", safe, bottom, new Vector2(63f, 10f), new Vector2(110f, 46f));
 
             Image title = Picture("Level Title", "Btn_White", safe, top, new Vector2(0f, -10f), new Vector2(166f, 46f));
@@ -269,6 +292,14 @@ namespace AntBridge.EditorTools
             Image fill = Picture("Progress Fill", "Bar_Fill", bar.transform, topLeft, Vector2.zero, Vector2.zero);
             fill.pixelsPerUnitMultiplier = bar.pixelsPerUnitMultiplier;
             fill.rectTransform.anchorMin = Vector2.zero;
+
+            // The pivot is just above the finger tip, so the finger does not cover what it points at.
+            RectTransform hand = Picture("Tutorial Hand", "Tutorial_Hand", canvasObject.transform, Vector2.zero, Vector2.zero, new Vector2(60f, 72f)).rectTransform;
+            hand.pivot = new Vector2(0.28f, 1.1f);
+            var tutorial = canvasObject.AddComponent<TutorialHand>();
+            Connect(tutorial, "board", levelBoard);
+            Connect(tutorial, "boardCamera", camera);
+            Connect(tutorial, "hand", hand);
 
             RectTransform winScreen = Rect("Win Screen", canvasObject.transform);
             Stretch(winScreen, 0f, 0f);
@@ -284,6 +315,7 @@ namespace AntBridge.EditorTools
             Connect(hud, "textTable", GetTextTable());
             Connect(hud, "levelLabel", label);
             Connect(hud, "progressFill", fill.rectTransform);
+            Connect(hud, "undoButton", undo.gameObject.AddComponent<CanvasGroup>());
             Connect(hud, "winScreen", winScreen.gameObject);
             Connect(hud, "winPanel", panel.rectTransform);
             Connect(hud, "winLabel", winLabel);
@@ -293,6 +325,7 @@ namespace AntBridge.EditorTools
             Connect(flow, "board", levelBoard);
             Connect(flow, "hud", hud);
             Connect(flow, "restartButton", restart);
+            Connect(flow, "undoButton", undo);
             Connect(flow, "nextButton", AddButton(next));
 
             var board = camera.gameObject.AddComponent<BoardCamera>();
@@ -388,7 +421,11 @@ namespace AntBridge.EditorTools
         private static Button AddButton(Image image)
         {
             image.raycastTarget = true;
-            return image.gameObject.AddComponent<Button>();
+            var button = image.gameObject.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.disabledColor = Color.white; // LevelHud fades the whole button instead
+            button.colors = colors;
+            return button;
         }
 
         // The text here is only a preview, LevelHud fills it from the text table.

@@ -12,6 +12,7 @@ namespace AntBridge
         [SerializeField] private LevelBoard board;
         [SerializeField] private LevelHud hud;
         [SerializeField] private Button restartButton;
+        [SerializeField] private Button undoButton;
         [SerializeField] private Button nextButton;
 
         [Tooltip("Level to start with when pressing Play. 1 is the first level in the list.")]
@@ -25,7 +26,9 @@ namespace AntBridge
         {
             board.FoodDelivered += hud.ShowProgress;
             board.LevelCompleted += hud.ShowWin;
+            board.UndoAvailableChanged += hud.ShowUndoAvailable;
             restartButton.onClick.AddListener(StartLevel);
+            undoButton.onClick.AddListener(board.Undo);
             nextButton.onClick.AddListener(StartNextLevel);
         }
 
@@ -33,7 +36,9 @@ namespace AntBridge
         {
             board.FoodDelivered -= hud.ShowProgress;
             board.LevelCompleted -= hud.ShowWin;
+            board.UndoAvailableChanged -= hud.ShowUndoAvailable;
             restartButton.onClick.RemoveListener(StartLevel);
+            undoButton.onClick.RemoveListener(board.Undo);
             nextButton.onClick.RemoveListener(StartNextLevel);
         }
 

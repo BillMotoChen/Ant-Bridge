@@ -69,8 +69,22 @@ namespace AntBridge
             }
         }
 
+        /// <summary>Copies another state, so a move can be undone.</summary>
+        public BoardRules(BoardRules other)
+        {
+            level = other.level;
+            lanes = other.lanes; // never changes during a level
+            laneFront = (int[])other.laneFront.Clone();
+            slots = (Squad[])other.slots.Clone();
+            bridges = (Squad[])other.bridges.Clone();
+            lineFront = new int[other.lineFront.Length][];
+            for (int i = 0; i < lineFront.Length; i++) lineFront[i] = (int[])other.lineFront[i].Clone();
+            PilesLeft = other.PilesLeft;
+        }
+
         public Squad SquadInSlot(int slot) => slots[slot];
         public Squad SquadInBridge(int bridge) => bridges[bridge];
+        public bool IsPileTaken(int island, int line, int pile) => pile < lineFront[island][line];
         public int SquadsInLane(int lane) => lanes[lane].Length - laneFront[lane];
 
         /// <summary>Squad waiting in a lane. Place 0 is the front.</summary>

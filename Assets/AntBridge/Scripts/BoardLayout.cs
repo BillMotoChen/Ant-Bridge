@@ -50,6 +50,10 @@ namespace AntBridge
             return Island(island) + new Vector3(x, GrassHeight, z) + InGroup(food, 0.8f, 0.38f);
         }
 
+        /// <summary>Where the tutorial finger points: the middle of a squad.</summary>
+        public static Vector3 LaneTapPoint(int lane) => new(ColumnX(lane), TrayFloor + 0.4f, -7.37f);
+        public static Vector3 SlotTapPoint(int slot) => new(ColumnX(slot), TrayFloor + 0.4f, SlotZ - 0.2f);
+
         // The land edge where a bridge starts.
         private static float NearEdge(int bridge) =>
             bridge == 0 ? ShoreEdge : FirstIslandZ + (bridge - 1) * IslandStep + IslandHalfDepth;
