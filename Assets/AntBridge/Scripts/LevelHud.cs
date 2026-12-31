@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>Level number, progress bar and the windows for winning and being stuck.</summary>
+    /// <summary>Level number, progress bar and the windows for pausing, winning and being stuck.</summary>
     public class LevelHud : MonoBehaviour
     {
-        private const string LevelTitleKey = "level_title";
-        private const string LevelClearKey = "level_clear";
         private const float DisabledAlpha = 0.5f;
 
-        [SerializeField] private TextTable textTable;
-        [SerializeField] private TMP_Text levelLabel;
+        [SerializeField] private TextLabel levelLabel;
         [Tooltip("Orange part of the progress bar. Its right anchor moves from 0 to 1.")]
         [SerializeField] private RectTransform progressFill;
 
         [Tooltip("Faded while there is nothing to undo.")]
         [SerializeField] private CanvasGroup undoButton;
 
+        [Header("Pause window")]
+        [SerializeField] private GameObject pauseScreen;
+        [SerializeField] private RectTransform pausePanel;
+
         [Header("Win window")]
         [SerializeField] private GameObject winScreen;
         [SerializeField] private RectTransform winPanel;
-        [SerializeField] private TMP_Text winLabel;
 
         [Header("Stuck window")]
         [SerializeField] private GameObject stuckScreen;
@@ -37,10 +37,11 @@ namespace AntBridge
 
         public void ShowLevel(int levelNumber)
         {
-            levelLabel.SetText(textTable.Get(LevelTitleKey), levelNumber);
+            levelLabel.SetNumber(levelNumber);
             Tween.StopAll(onTarget: winPanel);
             winScreen.SetActive(false);
             HideStuck();
+            HidePause();
         }
 
         public void ShowProgress(int delivered, int total)
@@ -58,15 +59,25 @@ namespace AntBridge
             undoButton.interactable = isAvailable;
         }
 
+        public void ShowPause() => Open(pauseScreen, pausePanel);
+
+        public void HidePause()
+        {
+            Tween.StopAll(onTarget: pausePanel);
+            pauseScreen.SetActive(false);
+        }
+
+        // Ants that were already walking can finish the level while the pause window is open.
         public void ShowWin()
         {
-            winLabel.SetText(textTable.Get(LevelClearKey));
+            HidePause();
             Open(winScreen, winPanel);
         }
 
         /// <summary>Shows how much of the food was brought home.</summary>
         public void ShowStuck(int delivered, int total)
         {
+            HidePause();
             float progress = total > 0 ? (float)delivered / total : 0f;
             stuckLabel.SetText("{0}%", Mathf.FloorToInt(progress * 100f));
             stuckFill.gameObject.SetActive(progress > 0f);

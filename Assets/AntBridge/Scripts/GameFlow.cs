@@ -1,10 +1,11 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace AntBridge
 {
     /// <summary>Decides which level is played and saves the progress. All levels use this one scene.</summary>
-    public class GameFlow : MonoBehaviour
+    public class GameFlow : MonoBehaviour, IPlayerSession
     {
         private const int TargetFrameRate = 60;
 
@@ -19,6 +20,13 @@ namespace AntBridge
         [SerializeField] private Button stuckUndoButton;
         [SerializeField] private Button stuckRestartButton;
 
+        [Header("Pause window")]
+        [SerializeField] private Button pauseButton;
+        [SerializeField] private Button resumeButton;
+        [SerializeField] private Button pauseRestartButton;
+        [SerializeField] private Button homeButton;
+        [SerializeField] private AudioToggles audioToggles;
+
         private readonly ISaveService saveService = new EasySaveService();
         private int levelIndex; // the level on screen; player.level already moves on when it is won
 
@@ -30,35 +38,50 @@ namespace AntBridge
         {
             Application.targetFrameRate = TargetFrameRate;
             Player = saveService.Load();
+            audioToggles.Connect(this);
         }
 
         private void OnEnable()
         {
             board.FoodDelivered += hud.ShowProgress;
+            board.SoundMade += GameAudio.Play;
             board.LevelCompleted += OnLevelCompleted;
-            board.Stuck += hud.ShowStuck;
+            board.Stuck += OnStuck;
             board.UndoAvailableChanged += hud.ShowUndoAvailable;
             restartButton.onClick.AddListener(StartLevel);
             undoButton.onClick.AddListener(board.Undo);
             nextButton.onClick.AddListener(StartSavedLevel);
             stuckUndoButton.onClick.AddListener(UndoStuckMove);
             stuckRestartButton.onClick.AddListener(StartLevel);
+            pauseButton.onClick.AddListener(hud.ShowPause);
+            resumeButton.onClick.AddListener(hud.HidePause);
+            pauseRestartButton.onClick.AddListener(StartLevel);
+            homeButton.onClick.AddListener(GoHome);
         }
 
         private void OnDisable()
         {
             board.FoodDelivered -= hud.ShowProgress;
+            board.SoundMade -= GameAudio.Play;
             board.LevelCompleted -= OnLevelCompleted;
-            board.Stuck -= hud.ShowStuck;
+            board.Stuck -= OnStuck;
             board.UndoAvailableChanged -= hud.ShowUndoAvailable;
             restartButton.onClick.RemoveListener(StartLevel);
             undoButton.onClick.RemoveListener(board.Undo);
             nextButton.onClick.RemoveListener(StartSavedLevel);
             stuckUndoButton.onClick.RemoveListener(UndoStuckMove);
             stuckRestartButton.onClick.RemoveListener(StartLevel);
+            pauseButton.onClick.RemoveListener(hud.ShowPause);
+            resumeButton.onClick.RemoveListener(hud.HidePause);
+            pauseRestartButton.onClick.RemoveListener(StartLevel);
+            homeButton.onClick.RemoveListener(GoHome);
         }
 
-        private void Start() => StartSavedLevel();
+        private void Start()
+        {
+            ApplySettings();
+            StartSavedLevel();
+        }
 
         // Phones may close a game in the background without telling it.
         private void OnApplicationPause(bool isPaused)
@@ -72,6 +95,12 @@ namespace AntBridge
         }
 
         public void SavePlayer() => saveService.Save(Player);
+
+        public void ApplySettings()
+        {
+            GameAudio.Apply(Player);
+            Localization.Use(Player.language);
+        }
 
         /// <summary>Starts the level in the player data.</summary>
         public void StartSavedLevel()
@@ -87,6 +116,13 @@ namespace AntBridge
             Player.level = CurrentLevel % levels.Count + 1;
             SavePlayer();
             hud.ShowWin();
+            GameAudio.Play(SoundId.Win);
+        }
+
+        private void OnStuck(int delivered, int total)
+        {
+            hud.ShowStuck(delivered, total);
+            GameAudio.Play(SoundId.Stuck);
         }
 
         private void StartLevel()
@@ -99,6 +135,13 @@ namespace AntBridge
         {
             hud.HideStuck();
             board.Undo();
+        }
+
+        private void GoHome()
+        {
+            homeButton.interactable = false; // a second tap must not load the scene twice
+            SavePlayer(); // the home scene reads the file again
+            SceneManager.LoadScene(SceneNames.Home);
         }
     }
 }

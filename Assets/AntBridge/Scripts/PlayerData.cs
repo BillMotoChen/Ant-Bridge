@@ -13,5 +13,9 @@ namespace AntBridge
 
         public int version = CurrentVersion;
         public int level = 1; // the level to play next, counted from 1
+
+        public bool musicOn = true;
+        public bool soundOn = true;
+        public string language = ""; // en, zh-Hant, zh-Hans or ja; empty follows the phone
     }
 }

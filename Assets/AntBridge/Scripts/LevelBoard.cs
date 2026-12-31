@@ -111,6 +111,7 @@ namespace AntBridge
         /// <summary>No food can be reached anymore. Delivered food, total food.</summary>
         public event Action<int, int> Stuck;
         public event Action<bool> UndoAvailableChanged;
+        public event Action<SoundId> SoundMade;
 
         private void Awake()
         {
@@ -415,6 +416,7 @@ namespace AntBridge
         {
             PileView pile = piles[PileKey(haul.Island, haul.Line, haul.Pile)];
             pile.FoodLeft--;
+            SoundMade?.Invoke(SoundId.PickUp);
             RefillLine refill = FindRefill(haul);
             if (pile.FoodLeft == 0 && refill != null) StartCoroutine(Refill(refill));
         }
@@ -495,6 +497,7 @@ namespace AntBridge
                 if (bridges[i].LockMarker.gameObject.activeSelf && BoardLayout.IsNear(ray, bridges[i].LockMarker.position, RecallRadius))
                 {
                     Shake(bridges[i].LockMarker);
+                    SoundMade?.Invoke(SoundId.NotAllowed);
                     return;
                 }
             }
@@ -518,6 +521,7 @@ namespace AntBridge
             SquadView squad = squads[rules.SquadInLane(lane, 0)];
             Remember();
             rules.Dispatch(lane, slot);
+            SoundMade?.Invoke(SoundId.Dispatch);
             slotUsers[slot] = squad;
             Act(squad, WalkToSlot(squad, slot));
             for (int place = 0; place < VisibleSquads(lane); place++)
@@ -538,6 +542,7 @@ namespace AntBridge
             Squad squad = rules.SquadInSlot(slot);
             if (CurrentStep != null && CurrentStep.squad != squad.Type) return;
             Select(squad == selected ? null : squad);
+            SoundMade?.Invoke(SoundId.Select);
         }
 
         private void TryBuild(int bridge)
@@ -554,6 +559,7 @@ namespace AntBridge
             Select(null);
             Remember();
             rules.Build(slot, bridge);
+            SoundMade?.Invoke(SoundId.Dispatch);
             ReserveBridges(bridge);
             Act(squad, BecomeBridge(squad, bridge));
             ShowResult();
@@ -579,7 +585,11 @@ namespace AntBridge
         {
             if (!IsAllowed(LevelData.TapTarget.RecallButton, bridge)) return;
             if (FindFreeSlot() < 0) ShakeSlots();
-            else bridges[bridge].RecallRequested = true;
+            else
+            {
+                bridges[bridge].RecallRequested = true;
+                SoundMade?.Invoke(SoundId.Tap);
+            }
         }
 
         private void Recall(int bridge)
@@ -595,6 +605,7 @@ namespace AntBridge
             SquadView squad = squads[rules.SquadInBridge(bridge)];
             Remember();
             rules.Recall(bridge, slot);
+            SoundMade?.Invoke(SoundId.Recall);
             bridges[bridge].IsReady = false;
             bridges[bridge].IsClear = false;
             slotUsers[slot] = squad;
@@ -632,6 +643,7 @@ namespace AntBridge
         private void ShakeSlots()
         {
             foreach (Transform tray in slotTrays) Shake(tray);
+            SoundMade?.Invoke(SoundId.NotAllowed);
         }
 
         private void Shake(Transform target)
@@ -799,6 +811,7 @@ namespace AntBridge
             }
 
             bridges[bridge].IsReady = true;
+            SoundMade?.Invoke(SoundId.Bridge);
             RefreshMarkers();
         }
 
@@ -866,6 +879,7 @@ namespace AntBridge
         {
             Tween.CompleteAll(onTarget: house);
             Tween.PunchScale(house, settings.houseBounce);
+            SoundMade?.Invoke(SoundId.Deliver);
 
             deliveredFood += food;
             FoodDelivered?.Invoke(deliveredFood, totalFood);
@@ -997,6 +1011,7 @@ namespace AntBridge
                 if (bridges[i].HasHoney) continue;
                 Transform drop = SpawnHoney(i);
                 Tween.Scale(drop, new TweenSettings<Vector3>(Vector3.zero, drop.localScale, settings.honeySpread));
+                SoundMade?.Invoke(SoundId.Honey);
             }
         }
     }

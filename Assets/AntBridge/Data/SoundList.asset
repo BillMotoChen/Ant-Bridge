@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bad91a98fdbfb4e1f9eb7cebd6e630d0, type: 3}
+  m_Name: SoundList
+  m_EditorClassIdentifier: Assembly-CSharp::AntBridge.SoundList
+  music: {fileID: 8300000, guid: 9ca0919b7662447509fd1e6aa1ebae77, type: 3}
+  musicVolume: 0.4
+  sounds:
+  - id: 0
+    clip: {fileID: 8300000, guid: d4bb9d7165b9443db9f695c6e3e7f040, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 1
+    clip: {fileID: 8300000, guid: debe29c4f57ec44d7bdd0cdadb2a3447, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 2
+    clip: {fileID: 8300000, guid: e31404d4e94e64b359a105638737ddbc, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 3
+    clip: {fileID: 8300000, guid: 77db1122038404c8a8188babdb4f41e2, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 4
+    clip: {fileID: 8300000, guid: 06a47e19bd51b4c0d92357c22d6e25db, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 5
+    clip: {fileID: 8300000, guid: 054865543bde1478499549f27527f8b9, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 6
+    clip: {fileID: 8300000, guid: f49775d444c9f42a1b6140d9407d999e, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 7
+    clip: {fileID: 8300000, guid: 6b6d79ef14a704bef92ed7dc255f0c9e, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 8
+    clip: {fileID: 8300000, guid: 2edc63778e69c405db9be9de769a3f8a, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 9
+    clip: {fileID: 8300000, guid: 4bf8ba1afe91d41e6a28a03b79e680b8, type: 3}
+    volume: 0.8
+    pitchChange: 0
+    minInterval: 0.05
+  - id: 10
+    clip: {fileID: 8300000, guid: 533f6bb30379649c28170caf68eda258, type: 3}
+    volume: 0.8
+    pitchChange: 0
+    minInterval: 0.05

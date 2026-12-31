@@ -17,6 +17,7 @@ namespace AntBridge.EditorTools
         private const string Root = "Assets/AntBridge/";
         private const string Models = Root + "Art/Models/";
         private const string Ui = Root + "Art/UI/";
+        private const string Audio = Root + "Art/Audio/";
         private const string PalettePath = Root + "Art/Materials/AntBridge_Palette.png";
         private const string MaterialPath = Root + "Art/Materials/AntBridge_Palette.mat";
         private const string PreviewControllerPath = Root + "Art/Animations/Ant_Preview.controller";
@@ -35,6 +36,7 @@ namespace AntBridge.EditorTools
             Material material = SetUpPaletteMaterial();
             foreach (string path in FilesIn(Models, "*.fbx")) SetUpModel(path, material);
             foreach (string path in FilesIn(Ui, "*.png")) SetUpSprite(path);
+            foreach (string path in FilesIn(Audio, "*.wav")) SetUpSound(path);
             AssetDatabase.SaveAssets();
             Debug.Log("[Ant Bridge] Art assets are set up.");
         }
@@ -159,6 +161,19 @@ namespace AntBridge.EditorTools
             settings.alphaIsTransparency = true;
             settings.spriteBorder = BorderFor(name);
             importer.SetTextureSettings(settings);
+            importer.SaveAndReimport();
+        }
+
+        // Music is long, so it is read from the file while it plays. Short sounds stay ready in memory.
+        private static void SetUpSound(string path)
+        {
+            bool isMusic = Path.GetFileName(path).StartsWith("Bgm_");
+            var importer = (AudioImporter)AssetImporter.GetAtPath(path);
+            AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+            settings.loadType = isMusic ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad;
+            settings.compressionFormat = isMusic ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM;
+            settings.quality = 0.6f;
+            importer.defaultSampleSettings = settings;
             importer.SaveAndReimport();
         }
 
