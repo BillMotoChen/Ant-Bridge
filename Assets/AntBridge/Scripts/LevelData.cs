@@ -13,6 +13,8 @@ namespace AntBridge
         {
             [Tooltip("Squads of 6 ants. The first one is at the front.")]
             public List<AntType> squads = new();
+            [Tooltip("Mystery squads: places in the list above, counted from 0. They wear a box that hides their color until they are at the front.")]
+            public List<int> mysterySquads = new();
         }
 
         [Serializable]
@@ -52,12 +54,16 @@ namespace AntBridge
         [Tooltip("Islands from near to far. A bridge connects each one to the one before it.")]
         [SerializeField] private List<Island> islands = new();
 
+        [Tooltip("The queen moves to a new house on the last island. The level is won when all food is home and every bridge stands, so she can cross.")]
+        [SerializeField] private bool queenMoves;
+
         [Tooltip("Taps the finger teaches, in order. Other taps do nothing until they are done. Leave empty for no tutorial.")]
         [SerializeField] private List<TutorialStep> tutorial = new();
 
         public int SlotCount => slotCount;
         public IReadOnlyList<Lane> Lanes => lanes;
         public IReadOnlyList<Island> Islands => islands;
+        public bool QueenMoves => queenMoves;
         public IReadOnlyList<TutorialStep> Tutorial => tutorial;
 
         /// <summary>Bridges are only needed up to the farthest island that has food.</summary>

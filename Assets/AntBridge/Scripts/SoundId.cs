@@ -14,6 +14,7 @@ namespace AntBridge
         Honey,
         Win,
         Stuck,
-        Rescue
+        Rescue,
+        Reveal
     }
 }

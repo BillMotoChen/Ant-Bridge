@@ -143,6 +143,10 @@ namespace AntBridge.EditorTools
         {
             var settings = LoadOrCreate<BoardSettings>("BoardSettings", null);
             if (settings.helpSign == null) Connect(settings, "helpSign", HelpSignPrefab());
+            if (settings.mysteryAnt == null) Connect(settings, "mysteryAnt", AntPrefab("Mystery"));
+            if (settings.mysteryBox == null) Connect(settings, "mysteryBox", ModelPrefab("Prop_MysteryBox", "Mystery Box", -30f));
+            if (settings.queen == null) Connect(settings, "queen", AntPrefab("Queen"));
+            if (settings.queenHome == null) Connect(settings, "queenHome", ModelPrefab("Env_CupcakeHouse", "Queen Home", -24f));
             return settings;
         }
 
@@ -157,8 +161,8 @@ namespace AntBridge.EditorTools
             FoodType honey = GetFoodType("HoneyJar", yellow, 0.3f, "gluesBridges");
             GameObject sweets = SweetsPrefab();
 
-            // One letter for each squad or pile, first one in front.
-            AntType Squad(char c) => c switch { 'R' => red, 'B' => blue, 'Y' => yellow, _ => white };
+            // One letter for each squad or pile, first one in front. A small letter is a mystery squad.
+            AntType Squad(char c) => char.ToUpper(c) switch { 'R' => red, 'B' => blue, 'Y' => yellow, _ => white };
             FoodType Food(char c) => c switch
             {
                 'R' => strawberry, 'B' => blueberry, 'Y' => cheese, 'W' => sugar, 'S' => bigStrawberry, _ => honey
@@ -166,10 +170,12 @@ namespace AntBridge.EditorTools
 
             // Lanes "BYR BY -" from left to right, - is an empty one. Islands "RB BY / BR YR" from near to far, with their food lines.
             // Lost squads "-R": one letter for each island, - is none.
-            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "") =>
+            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "", bool queen = false) =>
                 LoadOrCreate<LevelData>("Levels/Level_" + number.ToString("000"), data =>
                 {
                     SetLines(data.FindProperty("lanes"), "squads", lanes, Squad);
+                    SetMysterySquads(data.FindProperty("lanes"), lanes.Split(' '));
+                    data.FindProperty("queenMoves").boolValue = queen;
                     string[] foodIslands = islands.Split(" / ");
                     SerializedProperty list = data.FindProperty("islands");
                     list.arraySize = foodIslands.Length + (decoration != null ? 1 : 0); // the decoration gets an island of its own
@@ -201,7 +207,12 @@ namespace AntBridge.EditorTools
                 Level(12, "BW WYR YWB", "BR BY / YW RW", lost: "-R"),  // lost squad
                 Level(13, "BYB RWR BYWB", "RBR BRY / YWY BW", lost: "YR"),
                 Level(14, "RWRY RBYW BRYB", "BWRY BRB / S YRW", lost: "-R"), // the lost squad is needed for the huge strawberry
-                Level(15, "RYRB YBRB BWYRW", "BWBH RBH / RWR WRY", lost: "-W")
+                Level(15, "RYRB YBRB BWYRW", "BWBH RBH / RWR WRY", lost: "-W"),
+                Level(16, "RyBW RYbY BrWR", "RWB WY / RB BRY"),        // mystery squads
+                Level(17, "BYrWY RbRbW RyBWb", "RBR RYR / WYW YB BWB"),
+                Level(18, "BrYW RYrWB BRyRw", "BRW YBWB / S YR YR"),
+                Level(19, "RbWB ByRb RYwYW", "BYBY BRH / WRW RWR", lost: "-R"),
+                Level(20, "RYWY BRBWY RWBWY", "YWBR RYRB / YWBW", queen: true) // the queen moves
             };
 
             LevelList levelList = LoadOrCreate<LevelList>("LevelList", null);
@@ -210,6 +221,21 @@ namespace AntBridge.EditorTools
             if (entries.arraySize < levels.Length) SetReferences(entries, levels);
             listData.ApplyModifiedPropertiesWithoutUndo();
             return levelList;
+        }
+
+        private static void SetMysterySquads(SerializedProperty lanes, string[] content)
+        {
+            for (int i = 0; i < content.Length; i++)
+            {
+                SerializedProperty places = lanes.GetArrayElementAtIndex(i).FindPropertyRelative("mysterySquads");
+                places.arraySize = 0;
+                for (int j = 0; j < content[i].Length; j++)
+                {
+                    if (!char.IsLower(content[i][j])) continue;
+                    places.arraySize++;
+                    places.GetArrayElementAtIndex(places.arraySize - 1).intValue = j;
+                }
+            }
         }
 
         // Send blue, make it a bridge, let red carry, then swap the bridge so blue can carry too.

@@ -6,7 +6,14 @@ namespace AntBridge
     public class Squad
     {
         public readonly AntType Type;
-        public Squad(AntType type) => Type = type;
+        /// <summary>Hides its color until it is at the front of its lane.</summary>
+        public readonly bool IsMystery;
+
+        public Squad(AntType type, bool isMystery = false)
+        {
+            Type = type;
+            IsMystery = isMystery;
+        }
     }
 
     /// <summary>A squad left its slot to carry one pile of food home. Huge food needs a second squad, the helper.</summary>
@@ -63,7 +70,8 @@ namespace AntBridge
 
         /// <summary>How many squads are still needed to bring everything home. Huge food counts twice.</summary>
         public int TripsLeft { get; private set; }
-        public bool IsWon => TripsLeft == 0;
+        /// <summary>All food is home. The queen also needs every bridge at the same time.</summary>
+        public bool IsWon => TripsLeft == 0 && (!level.QueenMoves || ReachableIslands == bridges.Length);
         public int SlotCount => slots.Length;
         public int BridgeCount => bridges.Length;
         public int LaneCount => lanes.Length;
@@ -81,7 +89,7 @@ namespace AntBridge
             {
                 List<AntType> squads = level.Lanes[i].squads;
                 lanes[i] = new Squad[squads.Count];
-                for (int j = 0; j < squads.Count; j++) lanes[i][j] = new Squad(squads[j]);
+                for (int j = 0; j < squads.Count; j++) lanes[i][j] = new Squad(squads[j], level.Lanes[i].mysterySquads.Contains(j));
             }
 
             lost = new Squad[level.Islands.Count];
@@ -162,7 +170,7 @@ namespace AntBridge
         }
 
         /// <summary>
-        /// False when no order of moves can bring home any more food, so the player is stuck.
+        /// False when no order of moves can bring home any more food (or let the queen cross), so the player is stuck.
         /// Until a squad gets food only the ants move around (no honey, no new food), which leaves few cases to try.
         /// </summary>
         public bool CanStillCarry()
@@ -174,7 +182,7 @@ namespace AntBridge
             {
                 foreach (BoardRules next in open.Dequeue().NextStates())
                 {
-                    if (next.TripsLeft < TripsLeft) return true;
+                    if (next.TripsLeft < TripsLeft || next.IsWon) return true;
                     if (seen.Add(next.Key())) open.Enqueue(next);
                 }
             }

@@ -65,6 +65,21 @@ namespace AntBridge
 
         public static Vector3 HelpSign(int island) => Island(island) + new Vector3(0f, GrassHeight, 0f);
 
+        /// <summary>The queen waits on the left side of the shore. Her new house is on the right side of the last island.</summary>
+        public static readonly Vector3 QueenStart = new(-3.3f, ShoreHeight, -2.4f);
+        public static Vector3 QueenHome(int island) => Island(island) + new Vector3(3.3f, GrassHeight, -0.45f);
+
+        /// <summary>Adds the queen's way over the middle of all bridges to the door of her new house.</summary>
+        public static void AddQueensWay(List<Vector3> path, int bridgeCount)
+        {
+            int first = path.Count;
+            AddWayOut(path, bridgeCount);
+            for (int i = first; i < path.Count; i++) path[i] += Vector3.right * WalkSide;
+            Vector3 home = QueenHome(bridgeCount - 1);
+            path.Add(home + new Vector3(-1.3f, 0f, -0.75f));
+            path.Add(home + new Vector3(-0.25f, 0f, -0.8f));
+        }
+
         /// <summary>Where a huge food stands: near the front, so its top stays below the level title.</summary>
         public static Vector3 HugeFood(int island, int line, int lineCount) =>
             Island(island) + new Vector3(FoodLineX(line, lineCount), GrassHeight, -0.4f);

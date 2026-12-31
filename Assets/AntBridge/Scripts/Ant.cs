@@ -29,7 +29,7 @@ namespace AntBridge
         private Vector3 ground;
         private int nextPoint, animationState;
         private bool isCarrying;
-        private float delay, yaw, targetYaw, lean, targetLean, scale, targetScale, hopTime;
+        private float delay, yaw, targetYaw, lean, targetLean, standScale, scale, targetScale, hopTime;
 
         public bool IsWalking => nextPoint < points.Count;
         public bool IsSelected { get; set; }
@@ -48,7 +48,7 @@ namespace AntBridge
             IsSelected = false;
             yaw = targetYaw = 180f;
             lean = targetLean = StandLean;
-            scale = targetScale = size;
+            standScale = scale = targetScale = size;
             animationState = Idle;
             animator.Play(Idle, 0, Random.value); // a random start keeps ants from moving in unison
             ApplyPose();
@@ -71,7 +71,7 @@ namespace AntBridge
         }
 
         /// <summary>Jumps with its arms up until it starts to walk.</summary>
-        public void CallForHelp() => Play(Cheer);
+        public void Jump() => Play(Cheer);
 
         /// <summary>Puts the ant straight into the lying pose, without moving there first.</summary>
         public void LieDownAtOnce()
@@ -118,7 +118,7 @@ namespace AntBridge
             }
 
             targetLean = StandLean;
-            targetScale = settings.standScale;
+            targetScale = standScale;
             Play(isCarrying ? CarryWalk : Walking);
 
             float distance = settings.walkSpeed * time;

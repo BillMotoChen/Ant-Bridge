@@ -43,6 +43,20 @@ namespace AntBridge
         [Tooltip("Flag and speech bubble of a squad that waits to be rescued.")]
         public GameObject helpSign;
 
+        [Header("Mystery squad")]
+        [Tooltip("Ant with a box on its head, shown until the squad is at the front.")]
+        public Ant mysteryAnt;
+        [Tooltip("The box that flies off.")]
+        public GameObject mysteryBox;
+        public TweenSettings boxFly = new(0.4f, Ease.OutQuad);
+        [Tooltip("The box flies up and away from the camera by this much, so it rises on the screen.")]
+        [Min(0f)] public float boxFlyHeight = 1.8f;
+
+        [Header("Queen")]
+        public Ant queen;
+        public GameObject queenHome;
+        [Min(0.1f)] public float queenScale = 1.4f;
+
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]
         [Min(0f)] public float selectedHop = 0.25f;

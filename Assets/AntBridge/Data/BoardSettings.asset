@@ -86,6 +86,28 @@ MonoBehaviour:
     _useFixedUpdate: 0
     _updateType: 0
   helpSign: {fileID: 1920268073614849523, guid: 11a1dcd1a93574fff8c6987928610432, type: 3}
+  mysteryAnt: {fileID: 313413593260132930, guid: ba4ab392b181c4b4c94f89f4686bc887, type: 3}
+  mysteryBox: {fileID: 3095512965809192030, guid: bed6f00ae84144711878fea526ee9d07, type: 3}
+  boxFly:
+    duration: 0.4
+    ease: 6
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  boxFlyHeight: 1.8
+  queen: {fileID: 7475634027601209220, guid: e4e4c77b0b7b74ec09ac98ecbafc8033, type: 3}
+  queenHome: {fileID: 1272144105611020831, guid: 4c0f22b51953c4a04b6f78040c9d2024, type: 3}
+  queenScale: 1.4
   selectedHop: 0.25
   pickUp:
     duration: 0.18
