@@ -16,6 +16,8 @@ namespace AntBridge
         [Header("Ant size")]
         [Min(0.1f)] public float standScale = 0.78f;
         [Min(0.1f)] public float bridgeScale = 0.98f;
+        [Tooltip("The little ant that shows which color comes next in a lane.")]
+        [Min(0.1f)] public float nextAntScale = 0.55f;
 
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]

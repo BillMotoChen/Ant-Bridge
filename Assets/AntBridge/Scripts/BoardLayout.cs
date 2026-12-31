@@ -7,6 +7,7 @@ namespace AntBridge
     public static class BoardLayout
     {
         public const int SquadSize = 6;
+        public const int VisibleSquads = 2; // squads that fit on a lane; the others wait outside the screen
         public const float ShoreHeight = 0.86f;
         public const float GrassHeight = 0.9f;
 
@@ -42,6 +43,13 @@ namespace AntBridge
 
         public static Vector3 InLane(int lane, int place, int ant) =>
             new Vector3(ColumnX(lane), TrayFloor, -7.37f - place * 1.86f) + InGroup(ant, 0.86f, 0.45f);
+
+        /// <summary>Little ant that shows the color of the next squad to come in.</summary>
+        public static Vector3 NextAnt(int lane) => new(ColumnX(lane) + 0.5f, TrayFloor, -10.2f);
+        public static Vector3 QueueBadge(int lane) => new(ColumnX(lane) + 1.05f, TrayFloor + 0.2f, -10.2f);
+
+        /// <summary>How far down (z) the board can be seen, for squads that walk in from outside.</summary>
+        public static float BottomEdge(Ray bottomRay) => OnPlane(bottomRay, TrayFloor).z;
 
         public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food)
         {

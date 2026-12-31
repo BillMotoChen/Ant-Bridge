@@ -35,7 +35,7 @@ namespace AntBridge
         public GameObject Food => food != null ? food.gameObject : null;
 
         /// <summary>Call after taking the ant from the pool.</summary>
-        public void Setup(BoardSettings boardSettings, Vector3 position)
+        public void Setup(BoardSettings boardSettings, Vector3 position, float size)
         {
             settings = boardSettings;
             ground = position;
@@ -46,7 +46,7 @@ namespace AntBridge
             IsSelected = false;
             yaw = targetYaw = 180f;
             lean = targetLean = StandLean;
-            scale = targetScale = settings.standScale;
+            scale = targetScale = size;
             animationState = Idle;
             animator.Play(Idle, 0, Random.value); // a random start keeps ants from moving in unison
             ApplyPose();

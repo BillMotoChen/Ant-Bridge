@@ -16,6 +16,8 @@ namespace AntBridge
         private const float RecallRadius = 0.65f;
         private const float PulseSpeed = 5f;
         private const float PulseSize = 0.08f;
+        private const float PickUpDistance = 0.45f;
+        private const float EntranceDistance = 1.5f; // how far below the screen new squads start
 
         // One squad on screen.
         private class SquadView
@@ -35,6 +37,14 @@ namespace AntBridge
             public bool RecallRequested; // recall as soon as nobody needs it
         }
 
+        // The squads of one lane that are still outside the screen.
+        private class LaneQueue
+        {
+            public QueueBadge Badge;
+            public Ant NextAnt;
+            public AntType NextType;
+        }
+
         [SerializeField] private BoardSettings settings;
         [SerializeField] private TapArea tapArea;
         [SerializeField] private Camera boardCamera;
@@ -46,11 +56,13 @@ namespace AntBridge
         [SerializeField] private GameObject island;
         [SerializeField] private GameObject bridgeMarker;
         [SerializeField] private GameObject recallMarker;
+        [SerializeField] private QueueBadge queueBadge;
 
         private readonly Dictionary<Squad, SquadView> squads = new();
         private readonly Dictionary<int, GameObject[]> piles = new();
         private readonly List<Transform> slotTrays = new();
         private readonly List<BridgeView> bridges = new();
+        private readonly List<LaneQueue> queues = new();
         private readonly List<Vector3> path = new();
         private SquadView[] slotUsers = Array.Empty<SquadView>(); // squads still standing in a slot
         private readonly Stack<BoardRules> history = new(); // states before each move
@@ -99,6 +111,7 @@ namespace AntBridge
             squads.Clear();
             piles.Clear();
             slotTrays.Clear();
+            queues.Clear();
             bridges.Clear();
             selected = null;
             rules = state;
@@ -108,7 +121,9 @@ namespace AntBridge
             for (int i = 0; i < level.Lanes.Count; i++)
             {
                 Spawn(laneTray, BoardLayout.LaneTray(i));
-                for (int j = 0; j < rules.SquadsInLane(i); j++) SpawnInLane(rules.SquadInLane(i, j), i, j);
+                for (int j = 0; j < VisibleSquads(i); j++) SpawnInLane(rules.SquadInLane(i, j), i, j, 0f);
+                queues.Add(new LaneQueue { Badge = SpawnMarker(queueBadge.gameObject, BoardLayout.QueueBadge(i)).GetComponent<QueueBadge>() });
+                RefreshQueue(i);
             }
 
             for (int i = 0; i < rules.SlotCount; i++)
@@ -144,16 +159,42 @@ namespace AntBridge
             return pool.Get(prefab, position - view.forward * 1.5f, view.rotation).transform;
         }
 
-        private void SpawnInLane(Squad squad, int lane, int place)
+        private SquadView SpawnInLane(Squad squad, int lane, int place, float offsetZ)
         {
             SquadView view = AddSquad(squad);
-            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad, BoardLayout.InLane(lane, place, i));
+            for (int i = 0; i < view.Ants.Length; i++)
+                view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InLane(lane, place, i) + Vector3.forward * offsetZ, settings.standScale);
+            return view;
+        }
+
+        // A squad that was waiting outside starts just below the screen and then walks to its place.
+        private SquadView SpawnBelowScreen(Squad squad, int lane, int place)
+        {
+            float bottom = BoardLayout.BottomEdge(boardCamera.ScreenPointToRay(new Vector3(boardCamera.pixelWidth * 0.5f, 0f)));
+            float offset = Mathf.Min(0f, bottom - EntranceDistance - BoardLayout.InLane(lane, place, 0).z);
+            return SpawnInLane(squad, lane, place, offset);
+        }
+
+        private int VisibleSquads(int lane) => Mathf.Min(rules.SquadsInLane(lane), BoardLayout.VisibleSquads);
+
+        private void RefreshQueue(int lane)
+        {
+            LaneQueue queue = queues[lane];
+            int waiting = rules.SquadsInLane(lane) - BoardLayout.VisibleSquads;
+            queue.Badge.gameObject.SetActive(waiting > 0);
+            if (waiting > 0) queue.Badge.SetCount(waiting);
+
+            AntType next = waiting > 0 ? rules.SquadInLane(lane, BoardLayout.VisibleSquads).Type : null;
+            if (next == queue.NextType) return;
+            if (queue.NextAnt != null) pool.Release(queue.NextAnt.gameObject);
+            queue.NextType = next;
+            queue.NextAnt = next != null ? SpawnAnt(next, BoardLayout.NextAnt(lane), settings.nextAntScale) : null;
         }
 
         private SquadView SpawnInSlot(Squad squad, int slot)
         {
             SquadView view = AddSquad(squad);
-            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad, BoardLayout.InSlot(slot, i));
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InSlot(slot, i), settings.standScale);
             return view;
         }
 
@@ -162,7 +203,7 @@ namespace AntBridge
             SquadView view = AddSquad(squad);
             for (int i = 0; i < view.Ants.Length; i++)
             {
-                view.Ants[i] = SpawnAnt(squad, BoardLayout.InBridge(bridge, i));
+                view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InBridge(bridge, i), settings.standScale);
                 view.Ants[i].LieDownAtOnce();
             }
         }
@@ -174,10 +215,10 @@ namespace AntBridge
             return view;
         }
 
-        private Ant SpawnAnt(Squad squad, Vector3 position)
+        private Ant SpawnAnt(AntType type, Vector3 position, float size)
         {
-            Ant ant = pool.Get(squad.Type.AntPrefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
-            ant.Setup(settings, position);
+            Ant ant = pool.Get(type.AntPrefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
+            ant.Setup(settings, position, size);
             return ant;
         }
 
@@ -306,11 +347,14 @@ namespace AntBridge
             rules.Dispatch(lane, slot);
             slotUsers[slot] = squad;
             Act(squad, WalkToSlot(squad, slot));
-            for (int place = 0; place < rules.SquadsInLane(lane); place++)
+            for (int place = 0; place < VisibleSquads(lane); place++)
             {
-                SquadView next = squads[rules.SquadInLane(lane, place)];
-                Act(next, WalkToLanePlace(next, lane, place));
+                Squad next = rules.SquadInLane(lane, place);
+                if (!squads.TryGetValue(next, out SquadView view)) view = SpawnBelowScreen(next, lane, place);
+                Act(view, WalkToLanePlace(view, lane, place));
             }
+
+            RefreshQueue(lane);
 
             ShowResult();
         }
@@ -580,7 +624,7 @@ namespace AntBridge
             path.Clear();
             BoardLayout.AddWayOut(path, bridgeCount);
             Vector3 foodPosition = food.transform.position;
-            path.Add(new Vector3(foodPosition.x, BoardLayout.GrassHeight, foodPosition.z - 0.6f));
+            path.Add(new Vector3(foodPosition.x, BoardLayout.GrassHeight, foodPosition.z - PickUpDistance));
             ant.Walk(path, order * settings.antInterval);
             while (ant.IsWalking) yield return null;
 

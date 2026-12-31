@@ -13,7 +13,7 @@ namespace AntBridge
         [SerializeField] private RectTransform playArea;
 
         [Tooltip("The part of the map that must always be visible (yellow box in the Scene view).")]
-        [SerializeField] private Bounds board = new(new Vector3(0f, 0.6f, 0.2f), new Vector3(10f, 1.2f, 20.6f));
+        [SerializeField] private Bounds board = new(new Vector3(0f, 0.6f, 0f), new Vector3(10f, 1.2f, 21f));
 
         private readonly Vector3[] corners = new Vector3[4];
         private Camera cam;

@@ -115,6 +115,7 @@ namespace AntBridge.EditorTools
             Connect(board, "island", ModelPrefab("Env_Island_Grass", "Island"));
             Connect(board, "bridgeMarker", MarkerPrefab("Marker_BridgeSite", "Bridge Marker", 0.62f));
             Connect(board, "recallMarker", MarkerPrefab("Marker_BridgeRecall", "Recall Marker", 0.62f));
+            Connect(board, "queueBadge", QueueBadgePrefab());
             return board;
         }
 
@@ -122,7 +123,7 @@ namespace AntBridge.EditorTools
         {
             AntType blue = GetAntType("Blue", "Food_Blueberry", 0.31f);
             AntType red = GetAntType("Red", "Food_Strawberry", 0.42f);
-            AntType yellow = GetAntType("Yellow", null, 0.4f); // its food (cheese) has no model yet
+            AntType yellow = GetAntType("Yellow", "Food_Cheese", 0.2f);
             GameObject sweets = SweetsPrefab();
 
             LevelData first = LoadOrCreate<LevelData>("Levels/Level_001", data =>
@@ -136,7 +137,32 @@ namespace AntBridge.EditorTools
                 islands.GetArrayElementAtIndex(1).FindPropertyRelative("decoration").objectReferenceValue = sweets;
                 SetTutorial(data.FindProperty("tutorial"), blue, yellow);
             });
-            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first));
+            // One island. The first level where a squad walks in from outside the screen.
+            LevelData second = LoadOrCreate<LevelData>("Levels/Level_002", data => SetLevel(data, sweets,
+                new[] { new[] { blue, yellow, red }, new[] { blue, yellow }, new AntType[0] },
+                new[] { new[] { red, blue }, new[] { blue, yellow } }));
+
+            // Two islands with food, so two bridges are needed.
+            LevelData third = LoadOrCreate<LevelData>("Levels/Level_003", data => SetLevel(data, null,
+                new[] { new[] { blue, yellow, red, blue }, new[] { yellow, blue, yellow }, new[] { red, yellow, blue } },
+                new[] { new[] { yellow, blue }, new[] { yellow, blue } },
+                new[] { new[] { blue, red }, new[] { yellow, red } }));
+            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third));
+        }
+
+        // Lanes: squads front to back. Islands: food lines, piles front to back. A decoration goes on an extra empty island.
+        private static void SetLevel(SerializedObject level, GameObject decoration, AntType[][] lanes, params AntType[][][] foodIslands)
+        {
+            SetLines(level.FindProperty("lanes"), "squads", lanes);
+            SerializedProperty islands = level.FindProperty("islands");
+            islands.arraySize = foodIslands.Length + (decoration != null ? 1 : 0);
+            for (int i = 0; i < islands.arraySize; i++)
+            {
+                bool hasFood = i < foodIslands.Length;
+                SerializedProperty island = islands.GetArrayElementAtIndex(i);
+                SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : new AntType[0][]);
+                island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
+            }
         }
 
         // Send blue, make it a bridge, let red carry, then swap the bridge so blue can carry too.
@@ -210,6 +236,28 @@ namespace AntBridge.EditorTools
             marker.transform.localScale = Vector3.one * scale;
             marker.GetComponent<SpriteRenderer>().sprite = Sprite(sprite);
             return SavePrefab(marker, name);
+        }
+
+        private static QueueBadge QueueBadgePrefab()
+        {
+            var badge = new GameObject("Queue Badge", typeof(SpriteRenderer), typeof(QueueBadge));
+            var back = badge.GetComponent<SpriteRenderer>();
+            back.sprite = Sprite("Bar_Back");
+            back.drawMode = SpriteDrawMode.Sliced;
+            back.size = new Vector2(1.25f, 0.8f);
+            back.color = Ink;
+            badge.transform.localScale = Vector3.one * 0.8f;
+
+            var label = new GameObject("Count", typeof(RectTransform)).AddComponent<TextMeshPro>();
+            label.transform.SetParent(badge.transform, false);
+            label.rectTransform.sizeDelta = new Vector2(1.25f, 0.8f);
+            label.text = "+1";
+            label.fontSize = 5.5f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
+            label.sortingOrder = 1;
+            Connect(badge.GetComponent<QueueBadge>(), "countLabel", label);
+            return SavePrefab(badge, "Queue Badge").GetComponent<QueueBadge>();
         }
 
         private static GameObject SweetsPrefab()
