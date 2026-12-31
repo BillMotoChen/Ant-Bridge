@@ -28,7 +28,10 @@ namespace AntBridge.EditorTools
             Camera camera = AddCamera();
             ArtAssetSetup.AddSunAndAmbient();
             BuildIsland(new GameObject("Scenery").transform);
+            GetTextTable();
+            FontBuilder.UpdateFonts();
             BuildUi(camera);
+            AddAudio();
 
             EditorSceneManager.SaveScene(scene, HomePath);
             SetBuildScenes();
@@ -131,24 +134,24 @@ namespace AntBridge.EditorTools
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = true;
 
-            TextTable texts = GetTextTable();
-            Button shop = AddFeature("Shop", "Icon_Shop", "shop", row, texts);
-            Button pass = AddFeature("Season Pass", "Icon_SeasonPass", "season_pass", row, texts);
-            Button ranking = AddFeature("Ranking", "Icon_Ranking", "ranking", row, texts);
+            Button shop = AddFeature("Shop", "Icon_Shop", "shop", row);
+            Button pass = AddFeature("Season Pass", "Icon_SeasonPass", "season_pass", row);
+            Button ranking = AddFeature("Ranking", "Icon_Ranking", "ranking", row);
 
             Image toast = Picture("Coming Soon", "Btn_White", canvas, center, new Vector2(0f, -20f), new Vector2(220f, 60f));
-            AddText(Label("Coming soon!", toast.transform, new Vector2(0f, -12f), new Vector2(200f, 32f), 22f), "coming_soon", texts);
+            AddText(Label("Coming soon!", toast.transform, new Vector2(0f, -12f), new Vector2(200f, 32f), 22f), "coming_soon");
             toast.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
 
             var flow = new GameObject("Home Flow").AddComponent<HomeFlow>();
             Connect(flow, "levels", GetLevels());
-            Connect(flow, "textTable", texts);
-            Connect(flow, "levelLabel", levelLabel);
+            Connect(flow, "levelLabel", AddText(levelLabel, "level_title"));
+            Connect(flow, "settingsButton", settings);
+            Connect(flow, "settings", BuildSettings(canvas));
             Connect(flow, "playButton", AddButton(play));
             Connect(flow, "comingSoon", toast.gameObject.AddComponent<Toast>());
             var data = new SerializedObject(flow);
             SerializedProperty list = data.FindProperty("comingSoonButtons");
-            Button[] unfinished = { settings, shop, pass, ranking };
+            Button[] unfinished = { shop, pass, ranking };
             list.arraySize = unfinished.Length;
             for (int i = 0; i < unfinished.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = unfinished[i];
             data.ApplyModifiedPropertiesWithoutUndo();
@@ -162,7 +165,44 @@ namespace AntBridge.EditorTools
             fit.Fit(camera, new Rect(0f, below, 1080f, 1920f - below - 190f * UiScale), new Vector2(1080f, 1920f));
         }
 
-        private static Button AddFeature(string name, string icon, string textKey, Transform parent, TextTable texts)
+        private static SettingsWindow BuildSettings(Transform canvas)
+        {
+            Vector2 top = new(0.5f, 1f), center = new(0.5f, 0.5f);
+            RectTransform screen = Rect("Settings Screen", canvas);
+            Stretch(screen, 0f, 0f);
+            screen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            Image panel = Picture("Settings Panel", "Panel_Cream", screen, center, Vector2.zero, new Vector2(300f, 306f));
+            AddText(Label("Settings", panel.transform, new Vector2(0f, -22f), new Vector2(200f, 36f), 26f), "settings");
+            AudioToggles toggles = AddAudioToggles(panel.transform, top, -74f, 120f, 62f);
+
+            var window = canvas.gameObject.AddComponent<SettingsWindow>();
+            var data = new SerializedObject(window);
+            SerializedProperty list = data.FindProperty("languages");
+            string[] fonts = { "RoundedTC", "RoundedTC", "RoundedSC", "RoundedJP" };
+            list.arraySize = fonts.Length;
+            for (int i = 0; i < fonts.Length; i++)
+            {
+                var position = new Vector2(i % 2 == 0 ? -65f : 65f, -154f - i / 2 * 60f);
+                Image back = Picture((Language)i + " Button", "Btn_White", panel.transform, top, position, new Vector2(120f, 52f));
+                TMP_Text name = Label(FontBuilder.LanguageNames[i], back.transform, new Vector2(0f, -10f), new Vector2(110f, 26f), 18f);
+                name.font = FontBuilder.Load(fonts[i]); // always in its own language, so everybody can find theirs
+                SerializedProperty item = list.GetArrayElementAtIndex(i);
+                item.FindPropertyRelative("language").enumValueIndex = i;
+                item.FindPropertyRelative("button").objectReferenceValue = AddToggle(back);
+            }
+
+            data.ApplyModifiedPropertiesWithoutUndo();
+            Image close = Picture("Close Button", "Btn_Orange", panel.transform, new Vector2(1f, 1f), new Vector2(12f, 14f), new Vector2(48f, 50f));
+            Picture("Icon", "Icon_Close_White", close.transform, center, new Vector2(0f, 3f), new Vector2(34f, 34f));
+            Connect(window, "screen", screen.gameObject);
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "closeButton", AddButton(close));
+            Connect(window, "audioToggles", toggles);
+            screen.gameObject.SetActive(false);
+            return window;
+        }
+
+        private static Button AddFeature(string name, string icon, string textKey, Transform parent)
         {
             RectTransform rect = Rect(name + " Button", parent);
             var area = rect.gameObject.AddComponent<Image>();
@@ -170,16 +210,9 @@ namespace AntBridge.EditorTools
             var button = rect.gameObject.AddComponent<Button>();
             Image picture = Picture("Icon", icon, rect, new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(44f, 44f));
             button.targetGraphic = picture;
-            AddText(Label(name, rect, new Vector2(0f, -50f), new Vector2(110f, 18f), 12f), textKey, texts);
+            rect.gameObject.AddComponent<ButtonSound>();
+            AddText(Label(name, rect, new Vector2(0f, -50f), new Vector2(110f, 18f), 12f), textKey);
             return button;
-        }
-
-        private static void AddText(TMP_Text label, string key, TextTable texts)
-        {
-            var text = new SerializedObject(label.gameObject.AddComponent<TextLabel>());
-            text.FindProperty("textTable").objectReferenceValue = texts;
-            text.FindProperty("key").stringValue = key;
-            text.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }

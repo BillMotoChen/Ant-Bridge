@@ -47,9 +47,12 @@ namespace AntBridge.EditorTools
             Camera camera = AddCamera();
             ArtAssetSetup.AddSunAndAmbient();
 
+            GetTextTable();
+            FontBuilder.UpdateFonts();
             BuildScenery(new GameObject("Scenery").transform, out Transform house);
             LevelBoard board = BuildBoard(camera, house);
             BuildHud(camera, board);
+            AddAudio();
 
             Directory.CreateDirectory(Root + "Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -286,7 +289,7 @@ namespace AntBridge.EditorTools
             label.rectTransform.sizeDelta = new Vector2(1.25f, 0.8f);
             label.text = "+1";
             label.fontSize = 5.5f;
-            label.fontStyle = FontStyles.Bold;
+            label.font = FontBuilder.Load("RoundedTC");
             label.alignment = TextAlignmentOptions.Center;
             label.sortingOrder = 1;
             Connect(badge.GetComponent<QueueBadge>(), "countLabel", label);
@@ -379,12 +382,13 @@ namespace AntBridge.EditorTools
             RectTransform pauseScreen = Rect("Pause Screen", canvasObject.transform);
             Stretch(pauseScreen, 0f, 0f);
             pauseScreen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
-            Image pausePanel = Picture("Pause Panel", "Panel_Cream", pauseScreen, center, Vector2.zero, new Vector2(272f, 196f));
+            Image pausePanel = Picture("Pause Panel", "Panel_Cream", pauseScreen, center, Vector2.zero, new Vector2(272f, 268f));
             Picture("Ant", "Ant_Pause_White", pausePanel.transform, top, new Vector2(0f, 142f), new Vector2(150f, 180f));
-            Image resume = Picture("Resume Button", "Btn_Orange", pausePanel.transform, bottom, new Vector2(0f, 94f), new Vector2(222f, 68f));
+            Image resume = Picture("Resume Button", "Btn_Orange", pausePanel.transform, bottom, new Vector2(0f, 168f), new Vector2(222f, 68f));
             Picture("Icon", "Icon_Play_White", resume.transform, center, new Vector2(0f, 3f), new Vector2(46f, 46f));
-            Image home = IconButton("Home Button", "Icon_Home", pausePanel.transform, bottom, new Vector2(-58f, 30f), new Vector2(106f, 52f));
-            Image pauseRestart = IconButton("Pause Restart Button", "Icon_Restart", pausePanel.transform, bottom, new Vector2(58f, 30f), new Vector2(106f, 52f));
+            Image home = IconButton("Home Button", "Icon_Home", pausePanel.transform, bottom, new Vector2(-58f, 104f), new Vector2(106f, 52f));
+            Image pauseRestart = IconButton("Pause Restart Button", "Icon_Restart", pausePanel.transform, bottom, new Vector2(58f, 104f), new Vector2(106f, 52f));
+            AudioToggles toggles = AddAudioToggles(pausePanel.transform, bottom, 30f, 106f, 58f);
             pauseScreen.gameObject.SetActive(false);
 
             RectTransform winScreen = Rect("Win Screen", canvasObject.transform);
@@ -421,13 +425,12 @@ namespace AntBridge.EditorTools
             Connect(hud, "stuckPanel", stuckPanel.rectTransform);
             Connect(hud, "stuckLabel", stuckLabel);
             Connect(hud, "stuckFill", stuckFill.rectTransform);
-            Connect(hud, "textTable", GetTextTable());
-            Connect(hud, "levelLabel", label);
+            Connect(hud, "levelLabel", AddText(label, "level_title"));
             Connect(hud, "progressFill", fill.rectTransform);
             Connect(hud, "undoButton", undo.gameObject.AddComponent<CanvasGroup>());
             Connect(hud, "winScreen", winScreen.gameObject);
             Connect(hud, "winPanel", panel.rectTransform);
-            Connect(hud, "winLabel", winLabel);
+            AddText(winLabel, "level_clear");
 
             var flow = new GameObject("Game Flow").AddComponent<GameFlow>();
             Connect(flow, "levels", GetLevels());
@@ -442,6 +445,7 @@ namespace AntBridge.EditorTools
             Connect(flow, "resumeButton", AddButton(resume));
             Connect(flow, "pauseRestartButton", AddButton(pauseRestart));
             Connect(flow, "homeButton", AddButton(home));
+            Connect(flow, "audioToggles", toggles);
 
             var board = camera.gameObject.AddComponent<BoardCamera>();
             Connect(board, "playArea", playArea);
@@ -488,25 +492,105 @@ namespace AntBridge.EditorTools
             TextTable table = LoadOrCreate<TextTable>("TextTable", null);
             var data = new SerializedObject(table);
             SerializedProperty entries = data.FindProperty("entries");
-            AddText(entries, "level_title", "Level {0}");
-            AddText(entries, "level_clear", "Level Clear!");
-            AddText(entries, "coming_soon", "Coming soon!");
-            AddText(entries, "shop", "Shop");
-            AddText(entries, "season_pass", "Season Pass");
-            AddText(entries, "ranking", "Ranking");
+            AddEntry(entries, "level_title", "Level {0}", "關卡 {0}", "关卡 {0}", "レベル {0}");
+            AddEntry(entries, "level_clear", "Level Clear!", "過關！", "过关！", "クリア！");
+            AddEntry(entries, "coming_soon", "Coming soon!", "敬請期待！", "敬请期待！", "近日公開！");
+            AddEntry(entries, "shop", "Shop", "商店", "商店", "ショップ");
+            AddEntry(entries, "season_pass", "Season Pass", "賽季通行證", "赛季通行证", "シーズンパス");
+            AddEntry(entries, "ranking", "Ranking", "排行榜", "排行榜", "ランキング");
+            AddEntry(entries, "settings", "Settings", "設定", "设置", "設定");
             data.ApplyModifiedPropertiesWithoutUndo();
             return table;
         }
 
-        private static void AddText(SerializedProperty entries, string key, string english)
+        // Only fills what is still empty, so texts changed in the Inspector are safe.
+        private static void AddEntry(SerializedProperty entries, string key, string english, string traditional, string simplified, string japanese)
         {
-            for (int i = 0; i < entries.arraySize; i++)
-                if (entries.GetArrayElementAtIndex(i).FindPropertyRelative("key").stringValue == key) return;
+            SerializedProperty entry = null;
+            for (int i = 0; i < entries.arraySize && entry == null; i++)
+                if (entries.GetArrayElementAtIndex(i).FindPropertyRelative("key").stringValue == key) entry = entries.GetArrayElementAtIndex(i);
 
-            entries.arraySize++;
-            SerializedProperty entry = entries.GetArrayElementAtIndex(entries.arraySize - 1);
-            entry.FindPropertyRelative("key").stringValue = key;
-            entry.FindPropertyRelative("english").stringValue = english;
+            if (entry == null)
+            {
+                entries.arraySize++;
+                entry = entries.GetArrayElementAtIndex(entries.arraySize - 1);
+                foreach (string field in new[] { "english", "traditionalChinese", "simplifiedChinese", "japanese" }) entry.FindPropertyRelative(field).stringValue = "";
+                entry.FindPropertyRelative("key").stringValue = key;
+            }
+
+            Fill("english", english);
+            Fill("traditionalChinese", traditional);
+            Fill("simplifiedChinese", simplified);
+            Fill("japanese", japanese);
+
+            void Fill(string field, string text)
+            {
+                SerializedProperty value = entry.FindPropertyRelative(field);
+                if (value.stringValue.Length == 0) value.stringValue = text;
+            }
+        }
+
+        internal static TextLabel AddText(TMP_Text label, string key)
+        {
+            var text = label.gameObject.AddComponent<TextLabel>();
+            var data = new SerializedObject(text);
+            data.FindProperty("textTable").objectReferenceValue = GetTextTable();
+            data.FindProperty("key").stringValue = key;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            return text;
+        }
+
+        // ---------- Sound ----------
+
+        internal static void AddAudio()
+        {
+            SoundList sounds = LoadOrCreate<SoundList>("SoundList", data =>
+            {
+                data.FindProperty("music").objectReferenceValue = Clip("Bgm_Placeholder");
+                string[] names = System.Enum.GetNames(typeof(SoundId));
+                SerializedProperty list = data.FindProperty("sounds");
+                list.arraySize = names.Length;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    SerializedProperty sound = list.GetArrayElementAtIndex(i);
+                    sound.FindPropertyRelative("id").enumValueIndex = i;
+                    sound.FindPropertyRelative("clip").objectReferenceValue = Clip("Sfx_" + names[i]);
+                    sound.FindPropertyRelative("volume").floatValue = 0.8f;
+                    sound.FindPropertyRelative("pitchChange").floatValue = i is (int)SoundId.Win or (int)SoundId.Stuck ? 0f : 0.05f;
+                    sound.FindPropertyRelative("minInterval").floatValue = 0.05f;
+                }
+            });
+            Connect(new GameObject("Game Audio").AddComponent<GameAudio>(), "sounds", sounds);
+        }
+
+        private static AudioClip Clip(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "Art/Audio/" + name + ".wav");
+
+        /// <summary>The music and sound buttons, next to each other.</summary>
+        internal static AudioToggles AddAudioToggles(Transform parent, Vector2 anchor, float y, float width, float height)
+        {
+            RectTransform row = Rect("Audio Toggles", parent);
+            Place(row, anchor, new Vector2(0f, y), new Vector2(width * 2f + 10f, height));
+            Vector2 left = new(0f, 0.5f), right = new(1f, 0.5f);
+            ToggleButton music = AddToggle(Picture("Music Button", "Btn_Green", row, left, Vector2.zero, new Vector2(width, height)), "Icon_Music_White", "Icon_Music_Off");
+            ToggleButton sound = AddToggle(Picture("Sound Button", "Btn_Green", row, right, Vector2.zero, new Vector2(width, height)), "Icon_Sound_White", "Icon_Sound_Off");
+            var toggles = row.gameObject.AddComponent<AudioToggles>();
+            Connect(toggles, "musicButton", music);
+            Connect(toggles, "soundButton", sound);
+            return toggles;
+        }
+
+        internal static ToggleButton AddToggle(Image back, string iconOn = null, string iconOff = null)
+        {
+            AddButton(back);
+            var toggle = back.gameObject.AddComponent<ToggleButton>();
+            Connect(toggle, "back", back);
+            Connect(toggle, "backOn", Sprite("Btn_Green"));
+            Connect(toggle, "backOff", Sprite("Btn_White"));
+            if (iconOn == null) return toggle;
+            Connect(toggle, "icon", Picture("Icon", iconOn, back.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), new Vector2(42f, 42f)));
+            Connect(toggle, "iconOn", Sprite(iconOn));
+            Connect(toggle, "iconOff", Sprite(iconOff));
+            return toggle;
         }
 
         internal static void Connect(Object target, string field, Object value)
@@ -577,10 +661,11 @@ namespace AntBridge.EditorTools
             ColorBlock colors = button.colors;
             colors.disabledColor = Color.white; // LevelHud fades the whole button instead
             button.colors = colors;
+            button.gameObject.AddComponent<ButtonSound>();
             return button;
         }
 
-        // The text here is only a preview, LevelHud fills it from the text table.
+        // The text here is only a preview. AddText connects it to the text table.
         internal static TMP_Text Label(string text, Transform parent, Vector2 position, Vector2 size, float fontSize)
         {
             RectTransform rect = Rect("Label", parent);
@@ -588,7 +673,7 @@ namespace AntBridge.EditorTools
             var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
             label.text = text;
             label.fontSize = fontSize * UiScale;
-            label.fontStyle = FontStyles.Bold;
+            label.font = FontBuilder.Load("RoundedTC");
             label.alignment = TextAlignmentOptions.Center;
             label.color = Ink;
             label.raycastTarget = false;

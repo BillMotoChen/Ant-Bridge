@@ -12,16 +12,43 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: faff86adec3f1486ab2334303cd10023, type: 3}
   m_Name: TextTable
   m_EditorClassIdentifier: Assembly-CSharp::AntBridge.TextTable
+  englishFont: {fileID: 11400000, guid: eea158a3cea4a4485be5733936eb982e, type: 2}
+  traditionalChineseFont: {fileID: 11400000, guid: eea158a3cea4a4485be5733936eb982e, type: 2}
+  simplifiedChineseFont: {fileID: 11400000, guid: 8b538d57de4eb42298c7b4c4043acefb, type: 2}
+  japaneseFont: {fileID: 11400000, guid: aec6e6058f5724a99b3efde8ebb9629d, type: 2}
   entries:
   - key: level_title
     english: Level {0}
+    traditionalChinese: "\u95DC\u5361 {0}"
+    simplifiedChinese: "\u5173\u5361 {0}"
+    japanese: "\u30EC\u30D9\u30EB {0}"
   - key: level_clear
     english: Level Clear!
+    traditionalChinese: "\u904E\u95DC\uFF01"
+    simplifiedChinese: "\u8FC7\u5173\uFF01"
+    japanese: "\u30AF\u30EA\u30A2\uFF01"
   - key: coming_soon
     english: Coming soon!
+    traditionalChinese: "\u656C\u8ACB\u671F\u5F85\uFF01"
+    simplifiedChinese: "\u656C\u8BF7\u671F\u5F85\uFF01"
+    japanese: "\u8FD1\u65E5\u516C\u958B\uFF01"
   - key: shop
     english: Shop
+    traditionalChinese: "\u5546\u5E97"
+    simplifiedChinese: "\u5546\u5E97"
+    japanese: "\u30B7\u30E7\u30C3\u30D7"
   - key: season_pass
     english: Season Pass
+    traditionalChinese: "\u8CFD\u5B63\u901A\u884C\u8B49"
+    simplifiedChinese: "\u8D5B\u5B63\u901A\u884C\u8BC1"
+    japanese: "\u30B7\u30FC\u30BA\u30F3\u30D1\u30B9"
   - key: ranking
     english: Ranking
+    traditionalChinese: "\u6392\u884C\u699C"
+    simplifiedChinese: "\u6392\u884C\u699C"
+    japanese: "\u30E9\u30F3\u30AD\u30F3\u30B0"
+  - key: settings
+    english: Settings
+    traditionalChinese: "\u8A2D\u5B9A"
+    simplifiedChinese: "\u8BBE\u7F6E"
+    japanese: "\u8A2D\u5B9A"

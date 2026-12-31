@@ -1,4 +1,3 @@
-using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -9,12 +8,12 @@ namespace AntBridge
     public class HomeFlow : MonoBehaviour, IPlayerSession
     {
         private const int TargetFrameRate = 60;
-        private const string LevelTitleKey = "level_title";
 
         [SerializeField] private LevelList levels;
-        [SerializeField] private TextTable textTable;
-        [SerializeField] private TMP_Text levelLabel;
+        [SerializeField] private TextLabel levelLabel;
         [SerializeField] private Button playButton;
+        [SerializeField] private Button settingsButton;
+        [SerializeField] private SettingsWindow settings;
 
         [Header("Not finished yet")]
         [Tooltip("These only show the Coming soon message. Take a button out of this list when its feature is ready.")]
@@ -31,21 +30,28 @@ namespace AntBridge
         {
             Application.targetFrameRate = TargetFrameRate;
             Player = saveService.Load();
+            settings.Connect(this);
         }
 
         private void OnEnable()
         {
             playButton.onClick.AddListener(Play);
+            settingsButton.onClick.AddListener(settings.Open);
             foreach (Button button in comingSoonButtons) button.onClick.AddListener(comingSoon.Show);
         }
 
         private void OnDisable()
         {
             playButton.onClick.RemoveListener(Play);
+            settingsButton.onClick.RemoveListener(settings.Open);
             foreach (Button button in comingSoonButtons) button.onClick.RemoveListener(comingSoon.Show);
         }
 
-        private void Start() => StartSavedLevel();
+        private void Start()
+        {
+            ApplySettings();
+            StartSavedLevel();
+        }
 
         // Phones may close a game in the background without telling it.
         private void OnApplicationPause(bool isPaused)
@@ -60,10 +66,16 @@ namespace AntBridge
 
         public void SavePlayer() => saveService.Save(Player);
 
+        public void ApplySettings()
+        {
+            GameAudio.Apply(Player);
+            Localization.Use(Player.language);
+        }
+
         public void StartSavedLevel()
         {
             Player.level = Mathf.Clamp(Player.level, 1, levels.Count);
-            levelLabel.SetText(textTable.Get(LevelTitleKey), Player.level);
+            levelLabel.SetNumber(Player.level);
         }
 
         private void Play()

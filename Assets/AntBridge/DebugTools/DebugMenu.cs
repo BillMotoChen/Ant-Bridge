@@ -238,6 +238,7 @@ namespace AntBridge.DebugTools
         {
             if (isLevelChanged) session.StartSavedLevel();
             session.SavePlayer();
+            session.ApplySettings();
             Refresh();
         }
 

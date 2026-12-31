@@ -9,6 +9,9 @@ namespace AntBridge
 
         void SavePlayer();
 
+        /// <summary>Makes the game use the sound and language choices in the player data.</summary>
+        void ApplySettings();
+
         /// <summary>Shows the level in the player data: starts it in the game, updates the number on Home.</summary>
         void StartSavedLevel();
     }
