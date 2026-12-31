@@ -67,6 +67,7 @@ namespace AntBridge
 
         /// <summary>The queen waits on the left side of the shore. Her new house is on the right side of the last island.</summary>
         public static readonly Vector3 QueenStart = new(-3.3f, ShoreHeight, -2.4f);
+        public static readonly Vector3 QueenPlan = new(-1.15f, ShoreHeight + 1.2f, -2.5f); // her speech bubble
         public static Vector3 QueenHome(int island) => Island(island) + new Vector3(3.3f, GrassHeight, -0.45f);
 
         /// <summary>Adds the queen's way over the middle of all bridges to the door of her new house.</summary>
@@ -123,6 +124,14 @@ namespace AntBridge
 
         public static Vector3 BridgeMarker(int bridge) => new(0f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
         public static Vector3 RecallMarker(int bridge) => new(1.45f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
+
+        /// <summary>What a frog wants, next to it.</summary>
+        public static Vector3 FrogWish(int bridge) => BridgeMarker(bridge) + new Vector3(1.6f, 0.4f, 0.6f);
+
+        /// <summary>Where the ants stand to feed a frog.</summary>
+        public static Vector3 FrogFront(int bridge, int ant) =>
+            new((ant % 3 - 1) * 0.75f, LandHeight(bridge), NearEdge(bridge) - 0.5f - ant / 3 * 0.6f);
+        public static Vector3 FrogMouth(int bridge) => BridgeMarker(bridge) + new Vector3(0f, 0.9f, -0.5f);
 
         /// <summary>Where the honey of a glued bridge lies.</summary>
         public static Vector3 Honey(int bridge) => new(0f, 0f, NearEdge(bridge));

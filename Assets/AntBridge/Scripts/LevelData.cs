@@ -34,6 +34,9 @@ namespace AntBridge
             public GameObject decoration;
             [Tooltip("Optional lost squad in the middle of the island. It joins a free slot as soon as bridges reach it. Use two food lines or none next to it.")]
             public AntType lostSquad;
+            [Tooltip("Optional frog that sits where the bridge to this island should be. It leaves when it gets a pile of this food from an island before it. " +
+                     "Not for the first island, and not for huge food or honey.")]
+            public FoodType frogFood;
         }
 
         public enum TapTarget { Lane, BridgeSite, RecallButton }
@@ -57,6 +60,11 @@ namespace AntBridge
         [Tooltip("The queen moves to a new house on the last island. The level is won when all food is home and every bridge stands, so she can cross.")]
         [SerializeField] private bool queenMoves;
 
+        [Header("Something new")]
+        [Tooltip("Text table key of the sentence shown before the level starts. Leave empty for no tip.")]
+        [SerializeField] private string tipText;
+        [SerializeField] private Sprite tipPicture;
+
         [Tooltip("Taps the finger teaches, in order. Other taps do nothing until they are done. Leave empty for no tutorial.")]
         [SerializeField] private List<TutorialStep> tutorial = new();
 
@@ -64,6 +72,8 @@ namespace AntBridge
         public IReadOnlyList<Lane> Lanes => lanes;
         public IReadOnlyList<Island> Islands => islands;
         public bool QueenMoves => queenMoves;
+        public string TipText => tipText;
+        public Sprite TipPicture => tipPicture;
         public IReadOnlyList<TutorialStep> Tutorial => tutorial;
 
         /// <summary>Bridges are only needed up to the farthest island that has food.</summary>

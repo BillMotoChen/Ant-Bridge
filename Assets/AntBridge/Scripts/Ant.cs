@@ -90,6 +90,17 @@ namespace AntBridge
             RaiseArms();
         }
 
+        /// <summary>Lets go of the food. It stays where it is, as a child of the given object.</summary>
+        public Transform PutDown(Transform newParent)
+        {
+            Transform item = food;
+            item.SetParent(newParent, true);
+            food = null;
+            isCarrying = false;
+            Play(Idle);
+            return item;
+        }
+
         /// <summary>Carries something that several ants hold together, so it is not attached to this ant.</summary>
         public void RaiseArms()
         {

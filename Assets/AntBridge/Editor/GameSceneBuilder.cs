@@ -69,6 +69,7 @@ namespace AntBridge.EditorTools
             Directory.CreateDirectory(Data + "Levels");
             GetBoardSettings();
             GetSounds();
+            GetTextTable();
             GetLevels();
             AssetDatabase.SaveAssets();
             Debug.Log("[Ant Bridge] Data files are up to date.");
@@ -146,7 +147,10 @@ namespace AntBridge.EditorTools
             if (settings.mysteryAnt == null) Connect(settings, "mysteryAnt", AntPrefab("Mystery"));
             if (settings.mysteryBox == null) Connect(settings, "mysteryBox", ModelPrefab("Prop_MysteryBox", "Mystery Box", -30f));
             if (settings.queen == null) Connect(settings, "queen", AntPrefab("Queen"));
-            if (settings.queenHome == null) Connect(settings, "queenHome", ModelPrefab("Env_CupcakeHouse", "Queen Home", -24f));
+            if (settings.queenHome == null) Connect(settings, "queenHome", ModelPrefab("Prop_QueenCastle", "Queen Castle", -20f));
+            if (settings.queenPlan == null) Connect(settings, "queenPlan", QueenPlanPrefab());
+            if (settings.frog == null) Connect(settings, "frog", FrogPrefab());
+            if (settings.frogWish == null) Connect(settings, "frogWish", MarkerPrefab("Marker_Wish", "Frog Wish", 0.6f));
             return settings;
         }
 
@@ -169,8 +173,8 @@ namespace AntBridge.EditorTools
             };
 
             // Lanes "BYR BY -" from left to right, - is an empty one. Islands "RB BY / BR YR" from near to far, with their food lines.
-            // Lost squads "-R": one letter for each island, - is none.
-            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "", bool queen = false) =>
+            // Lost squads "-R": one letter for each island, - is none. A frog always blocks the second bridge; the letter is the food it wants.
+            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "", bool queen = false, char frog = '-') =>
                 LoadOrCreate<LevelData>("Levels/Level_" + number.ToString("000"), data =>
                 {
                     SetLines(data.FindProperty("lanes"), "squads", lanes, Squad);
@@ -185,6 +189,7 @@ namespace AntBridge.EditorTools
                         SerializedProperty island = list.GetArrayElementAtIndex(i);
                         SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : "", Food);
                         island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
+                        island.FindPropertyRelative("frogFood").objectReferenceValue = i == 1 && frog != '-' ? Food(frog) : null;
                         island.FindPropertyRelative("lostSquad").objectReferenceValue = i < lost.Length && lost[i] != '-' ? Squad(lost[i]) : null;
                     }
 
@@ -212,15 +217,40 @@ namespace AntBridge.EditorTools
                 Level(17, "BYrWY RbRbW RyBWb", "RBR RYR / WYW YB BWB"),
                 Level(18, "BrYW RYrWB BRyRw", "BRW YBWB / S YR YR"),
                 Level(19, "RbWB ByRb RYwYW", "BYBY BRH / WRW RWR", lost: "-R"),
-                Level(20, "RYWY BRBWY RWBWY", "YWBR RYRB / YWBW", queen: true) // the queen moves
+                Level(20, "RYWY BRBWY RWBWY", "YWBR RYRB / YWBW", queen: true), // the queen moves
+                Level(21, "RWYB BRBY WRYW", "YRW BR / BR BWY", frog: 'B'), // frog
+                Level(22, "YBRWR BWRYB WBYWR", "BYB BRB / RYW WR WYR", frog: 'Y'),
+                Level(23, "RyWB YRbRB YBrWR", "BYRY BYR / S BW RW", frog: 'Y'),
+                Level(24, "BRWB WBYR YRBRW", "BRYR YBH / WBR WRW", lost: "-Y", frog: 'R'),
+                Level(25, "WRwYR RByBR YRbWR", "YRWH RBWR / BRBWY", queen: true, frog: 'B')
             };
 
+            SetTip(levels, 4, "tip_refill", "Tip_Refill");
+            SetTip(levels, 6, "tip_white", "Tip_White");
+            SetTip(levels, 8, "tip_huge", "Tip_Huge");
+            SetTip(levels, 10, "tip_honey", "Tip_Honey");
+            SetTip(levels, 12, "tip_lost", "Tip_Lost");
+            SetTip(levels, 16, "tip_mystery", "Tip_Mystery");
+            SetTip(levels, 20, "tip_queen", "Tip_Queen");
+            SetTip(levels, 21, "tip_frog", "Tip_Frog");
+
             LevelList levelList = LoadOrCreate<LevelList>("LevelList", null);
+            if (levelList.TipWindow == null) Connect(levelList, "tipWindow", TipWindowPrefab());
             var listData = new SerializedObject(levelList);
             SerializedProperty entries = listData.FindProperty("levels");
             if (entries.arraySize < levels.Length) SetReferences(entries, levels);
             listData.ApplyModifiedPropertiesWithoutUndo();
             return levelList;
+        }
+
+        // Only fills an empty tip, so changes made in the Inspector are safe.
+        private static void SetTip(Object[] levels, int number, string textKey, string picture)
+        {
+            var data = new SerializedObject(levels[number - 1]);
+            if (data.FindProperty("tipPicture").objectReferenceValue != null) return;
+            data.FindProperty("tipText").stringValue = textKey;
+            data.FindProperty("tipPicture").objectReferenceValue = Sprite(picture);
+            data.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void SetMysterySquads(SerializedProperty lanes, string[] content)
@@ -338,6 +368,63 @@ namespace AntBridge.EditorTools
             bubble.localScale = Vector3.one * 0.36f;
             bubble.GetComponent<SpriteRenderer>().sprite = Sprite("Marker_Help");
             return SavePrefab(sign.gameObject, "Help Sign");
+        }
+
+        private static QueenPlan QueenPlanPrefab()
+        {
+            var plan = new GameObject("Queen Plan", typeof(SpriteRenderer), typeof(QueenPlan));
+            plan.transform.localScale = Vector3.one * 0.52f;
+            plan.GetComponent<SpriteRenderer>().sprite = Sprite("Marker_QueenPlan");
+            var signs = new Object[2];
+            for (int i = 0; i < signs.Length; i++)
+            {
+                var sign = new GameObject("Bridge " + (i + 1), typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+                sign.transform.SetParent(plan.transform, false);
+                sign.transform.localPosition = new Vector3(-1.52f + i * 0.98f, 0.08f, 0f);
+                sign.sprite = Sprite("Marker_BridgeTodo");
+                sign.sortingOrder = 1;
+                signs[i] = sign;
+            }
+
+            var data = new SerializedObject(plan.GetComponent<QueenPlan>());
+            SetReferences(data.FindProperty("bridges"), signs);
+            data.FindProperty("missing").objectReferenceValue = Sprite("Marker_BridgeTodo");
+            data.FindProperty("ready").objectReferenceValue = Sprite("Marker_BridgeDone");
+            data.ApplyModifiedPropertiesWithoutUndo();
+            return SavePrefab(plan, "Queen Plan").GetComponent<QueenPlan>();
+        }
+
+        private static Frog FrogPrefab()
+        {
+            var frog = new GameObject("Frog").AddComponent<Frog>();
+            Connect(frog, "body", Model("Prop_Frog", frog.transform, Vector3.zero, -22f));
+            return SavePrefab(frog.gameObject, "Frog").GetComponent<Frog>();
+        }
+
+        // Has a canvas of its own, so the Game scene does not need to know it.
+        private static TipWindow TipWindowPrefab()
+        {
+            var root = new GameObject("Tip Window", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            root.GetComponent<Canvas>().sortingOrder = 10; // above the level, below the debug menu
+            SetUpScaler(root.GetComponent<CanvasScaler>());
+
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform shade = Rect("Shade", root.transform);
+            Stretch(shade, 0f, 0f);
+            shade.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            Image panel = Picture("Tip Panel", "Panel_Cream", shade, center, Vector2.zero, new Vector2(330f, 366f));
+            Image picture = Picture("Picture", "Tip_Refill", panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(280f, 168f));
+            TMP_Text text = Label("Tip", panel.transform, new Vector2(0f, -200f), new Vector2(290f, 72f), 20f);
+            Image close = Picture("Tip Button", "Btn_Orange", panel.transform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(170f, 60f));
+            Picture("Icon", "Icon_Play_White", close.transform, center, new Vector2(0f, 3f), new Vector2(40f, 40f));
+
+            var window = root.AddComponent<TipWindow>();
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "picture", picture);
+            Connect(window, "label", AddText(text, "tip_refill"));
+            Connect(window, "closeButton", AddButton(close));
+            return SavePrefab(root, "Tip Window").GetComponent<TipWindow>();
         }
 
         private static QueueBadge QueueBadgePrefab()
@@ -524,14 +611,18 @@ namespace AntBridge.EditorTools
         {
             var canvasObject = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            SetUpScaler(canvasObject.GetComponent<CanvasScaler>());
 
             var events = new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
             AssignInput(events.GetComponent<InputSystemUIInputModule>());
             return canvasObject;
+        }
+
+        private static void SetUpScaler(CanvasScaler scaler)
+        {
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080f, 1920f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
 
         // The project's own input file. The built-in default actions stop working when a second scene is built.
@@ -565,6 +656,14 @@ namespace AntBridge.EditorTools
             AddEntry(entries, "season_pass", "Season Pass", "賽季通行證", "赛季通行证", "シーズンパス");
             AddEntry(entries, "ranking", "Ranking", "排行榜", "排行榜", "ランキング");
             AddEntry(entries, "settings", "Settings", "設定", "设置", "設定");
+            AddEntry(entries, "tip_refill", "Carry one pile away and a new one grows!", "搬走一堆，後面就會長出新的！", "搬走一堆，后面就会长出新的！", "1山運ぶと、新しい山が出てくるよ！");
+            AddEntry(entries, "tip_white", "A new color! White ants carry sugar.", "新顏色！白螞蟻搬方糖。", "新颜色！白蚂蚁搬方糖。", "新しい色！白いアリは角砂糖を運ぶよ。");
+            AddEntry(entries, "tip_huge", "A giant strawberry needs 2 red squads at once.", "巨大草莓要 2 隊紅螞蟻一起搬。", "最大的食物要 2 队红蚂蚁一起搬。", "巨大イチゴは赤いアリ2組で運ぼう。");
+            AddEntry(entries, "tip_honey", "Honey is sticky! Bridges it crosses can't be taken back.", "蜂蜜很黏！搬過的橋收不回來。", "蜂蜜很粘！搬过的桥收不回来。", "ハチミツはベタベタ！通った橋は戻せないよ。");
+            AddEntry(entries, "tip_lost", "Lost ants! Reach them with a bridge and keep a spot free.", "迷路的螞蟻！橋搭到了，留個空位，牠們就會加入。", "迷路的蚂蚁！桥搭到了，留个空位，它们就会加入。", "迷子のアリ！橋をかけて場所を空けると、仲間になるよ。");
+            AddEntry(entries, "tip_mystery", "What color is it? The box comes off at the front of the line.", "什麼顏色？走到最前面，紙箱才會打開。", "什么颜色？走到最前面，纸箱才会打开。", "何色かな？先頭に来ると箱がはずれるよ。");
+            AddEntry(entries, "tip_queen", "Bring all the food home and keep every bridge up. Then the queen can move!", "食物搬完，而且每座橋都搭著，女王才能搬家！", "食物搬完，而且每座桥都搭着，女王才能搬家！", "食べ物を全部運んで、橋を全部かけると、女王が引っ越せるよ！");
+            AddEntry(entries, "tip_frog", "A frog blocks the bridge! Carry the food it wants and it hops away.", "青蛙擋住橋了！把牠想吃的食物搬給牠，牠就會讓開。", "青蛙挡住桥了！把它想吃的食物搬给它，它就会让开。", "カエルがじゃま！食べたい物を運ぶと、どいてくれるよ。");
             data.ApplyModifiedPropertiesWithoutUndo();
             return table;
         }

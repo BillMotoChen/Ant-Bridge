@@ -9,6 +9,10 @@ namespace AntBridge
     {
         [SerializeField] private List<LevelData> levels = new();
 
+        [Tooltip("Window that explains something new. Which levels show it is set in the level files.")]
+        [SerializeField] private TipWindow tipWindow;
+
+        public TipWindow TipWindow => tipWindow;
         public int Count => levels.Count;
         public LevelData Get(int index) => levels[index];
     }

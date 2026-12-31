@@ -21,9 +21,12 @@ namespace AntBridge
     {
         public readonly Squad Squad, Helper;
         public readonly int Island, Line, Pile;
+        /// <summary>The frog that gets this food sits at this bridge. -1 when the food goes home.</summary>
+        public readonly int FrogBridge;
 
-        public Haul(Squad squad, Squad helper, int island, int line, int pile)
+        public Haul(Squad squad, Squad helper, int island, int line, int pile, int frogBridge)
         {
+            FrogBridge = frogBridge;
             Squad = squad;
             Helper = helper;
             Island = island;
@@ -59,6 +62,7 @@ namespace AntBridge
         private readonly Squad[] bridges;
         private readonly bool[] glued; // honey was carried over this bridge
         private readonly Squad[] lost; // the lost squad on each island, null when there is none or it was rescued
+        private readonly FoodType[] frogs; // what the frog at each bridge wants, null when there is none or it left
         private readonly List<AntType> colors; // shared by all copies, gives each color a number
         private readonly int[][] lineFront; // [island][line] = index of the front pile that is still there
 
@@ -68,7 +72,7 @@ namespace AntBridge
         /// <summary>Lost squads that joined a slot during the last action.</summary>
         public readonly List<Rescue> Rescues = new();
 
-        /// <summary>How many squads are still needed to bring everything home. Huge food counts twice.</summary>
+        /// <summary>How many squads are still needed to bring everything away. Huge food counts twice.</summary>
         public int TripsLeft { get; private set; }
         /// <summary>All food is home. The queen also needs every bridge at the same time.</summary>
         public bool IsWon => TripsLeft == 0 && (!level.QueenMoves || ReachableIslands == bridges.Length);
@@ -91,6 +95,9 @@ namespace AntBridge
                 lanes[i] = new Squad[squads.Count];
                 for (int j = 0; j < squads.Count; j++) lanes[i][j] = new Squad(squads[j], level.Lanes[i].mysterySquads.Contains(j));
             }
+
+            frogs = new FoodType[level.BridgeCount];
+            for (int i = 0; i < frogs.Length; i++) frogs[i] = level.Islands[i].frogFood;
 
             lost = new Squad[level.Islands.Count];
             lineFront = new int[level.Islands.Count][];
@@ -115,6 +122,7 @@ namespace AntBridge
             bridges = (Squad[])other.bridges.Clone();
             glued = (bool[])other.glued.Clone();
             lost = (Squad[])other.lost.Clone();
+            frogs = (FoodType[])other.frogs.Clone();
             lineFront = new int[other.lineFront.Length][];
             for (int i = 0; i < lineFront.Length; i++) lineFront[i] = (int[])other.lineFront[i].Clone();
             TripsLeft = other.TripsLeft;
@@ -124,6 +132,8 @@ namespace AntBridge
         public Squad SquadInBridge(int bridge) => bridges[bridge];
         public bool IsGlued(int bridge) => glued[bridge];
         public Squad LostSquad(int island) => lost[island];
+        /// <summary>What the frog at this bridge wants. Null when no frog is in the way.</summary>
+        public FoodType FrogFood(int bridge) => frogs[bridge];
         public bool IsPileTaken(int island, int line, int pile) => pile < lineFront[island][line];
         public int SquadsInLane(int lane) => lanes[lane].Length - laneFront[lane];
 
@@ -143,7 +153,7 @@ namespace AntBridge
 
         public bool CanDispatch(int lane, int slot) => SquadsInLane(lane) > 0 && slots[slot] == null;
         public bool CanReachBridge(int bridge) => bridge <= ReachableIslands;
-        public bool CanBuild(int slot, int bridge) => slots[slot] != null && bridges[bridge] == null && CanReachBridge(bridge);
+        public bool CanBuild(int slot, int bridge) => slots[slot] != null && bridges[bridge] == null && frogs[bridge] == null && CanReachBridge(bridge);
         public bool CanRecall(int bridge, int slot) => bridges[bridge] != null && !glued[bridge] && slots[slot] == null && CanReachBridge(bridge);
 
         /// <summary>Sends the front squad of a lane to an empty slot.</summary>
@@ -171,7 +181,7 @@ namespace AntBridge
 
         /// <summary>
         /// False when no order of moves can bring home any more food (or let the queen cross), so the player is stuck.
-        /// Until a squad gets food only the ants move around (no honey, no new food), which leaves few cases to try.
+        /// Until a squad gets food only the ants move around (no honey, no new food, no fed frog), which leaves few cases to try.
         /// </summary>
         public bool CanStillCarry()
         {
@@ -304,7 +314,7 @@ namespace AntBridge
                     int helper = food.NeedsTwoSquads ? FindHelper(slot) : -1;
                     if (food.NeedsTwoSquads && helper < 0) continue;
 
-                    Hauls.Add(new Haul(squad, helper >= 0 ? slots[helper] : null, island, line, front));
+                    Hauls.Add(new Haul(squad, helper >= 0 ? slots[helper] : null, island, line, front, FeedFrog(food)));
                     slots[slot] = null;
                     if (helper >= 0) slots[helper] = null;
                     lineFront[island][line]++;
@@ -315,6 +325,14 @@ namespace AntBridge
             }
 
             return false;
+        }
+
+        // The first frog that wants this food gets it and leaves. Its bridge, or -1.
+        private int FeedFrog(FoodType food)
+        {
+            int bridge = System.Array.IndexOf(frogs, food);
+            if (bridge >= 0) frogs[bridge] = null;
+            return bridge;
         }
 
         // Another waiting squad of the same color.

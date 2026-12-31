@@ -43,6 +43,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: b0390c853c4604335ab0000446edc1ca, type: 2}
     decoration: {fileID: 0}
     lostSquad: {fileID: 0}
+    frogFood: {fileID: 0}
   - foodLines:
     - piles:
       - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
@@ -53,5 +54,8 @@ MonoBehaviour:
       - {fileID: 11400000, guid: b0390c853c4604335ab0000446edc1ca, type: 2}
     decoration: {fileID: 0}
     lostSquad: {fileID: 0}
+    frogFood: {fileID: 0}
   queenMoves: 0
+  tipText: tip_mystery
+  tipPicture: {fileID: 21300000, guid: 51ae42add3e9740de812c25436014580, type: 3}
   tutorial: []

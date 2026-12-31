@@ -28,6 +28,7 @@ namespace AntBridge
         [SerializeField] private AudioToggles audioToggles;
 
         private readonly ISaveService saveService = new EasySaveService();
+        private TipWindow tipWindow; // made when it is needed for the first time
         private int levelIndex; // the level on screen; player.level already moves on when it is won
 
         public PlayerData Player { get; private set; }
@@ -108,6 +109,15 @@ namespace AntBridge
             Player.level = Mathf.Clamp(Player.level, 1, levels.Count);
             levelIndex = Player.level - 1;
             StartLevel();
+            ShowTip(levels.Get(levelIndex)); // not when the level is only restarted
+        }
+
+        private void ShowTip(LevelData level)
+        {
+            if (tipWindow != null) tipWindow.Hide();
+            if (string.IsNullOrEmpty(level.TipText)) return;
+            if (tipWindow == null) tipWindow = Instantiate(levels.TipWindow);
+            tipWindow.Show(level.TipPicture, level.TipText);
         }
 
         // After the last level it starts over from the first one.

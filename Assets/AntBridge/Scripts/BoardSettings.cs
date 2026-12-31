@@ -56,6 +56,15 @@ namespace AntBridge
         public Ant queen;
         public GameObject queenHome;
         [Min(0.1f)] public float queenScale = 1.4f;
+        [Tooltip("Speech bubble that shows which bridges she still needs.")]
+        public QueenPlan queenPlan;
+
+        [Header("Frog")]
+        public Frog frog;
+        [Tooltip("Speech bubble behind the food it wants.")]
+        public GameObject frogWish;
+        [Tooltip("Food flying into its mouth.")]
+        public TweenSettings feed = new(0.25f, Ease.InQuad);
 
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]

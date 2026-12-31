@@ -15,6 +15,8 @@ namespace AntBridge
         Win,
         Stuck,
         Rescue,
-        Reveal
+        Reveal,
+        Eat,
+        Frog
     }
 }

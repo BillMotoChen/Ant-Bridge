@@ -35,6 +35,9 @@ namespace AntBridge
             public bool HasHoney;        // the honey is on screen
             public bool IsReady;         // ants are lying down, others may cross
             public bool IsClear = true;  // no ants of an earlier bridge are left here
+            public Frog Frog;            // sits here until it is fed
+            public GameObject FrogWish, FrogWishFood;
+            public int FrogMeals;        // foods it has eaten
             public int Crossing;         // ants that still need this bridge
             public bool RecallRequested; // recall as soon as nobody needs it
         }
@@ -108,6 +111,7 @@ namespace AntBridge
         private bool isStuck, isFinishing;
         private Ant queen; // only in levels where she moves
         private Transform queenHome;
+        private QueenPlan queenPlan;
 
         /// <summary>Delivered food, total food.</summary>
         public event Action<int, int> FoodDelivered;
@@ -157,6 +161,7 @@ namespace AntBridge
             selected = null;
             isStuck = isFinishing = false;
             queen = null;
+            queenPlan = null;
             rules = state;
             slotUsers = new SquadView[rules.SlotCount];
 
@@ -187,12 +192,14 @@ namespace AntBridge
                     LockMarker = SpawnMarker(lockMarker, BoardLayout.RecallMarker(i))
                 });
                 if (rules.IsGlued(i)) SpawnHoney(i);
+                if (rules.FrogFood(i) != null) SpawnFrog(i);
             }
 
             if (level.QueenMoves)
             {
                 queen = SpawnAnt(settings.queen, BoardLayout.QueenStart, settings.queenScale);
                 queenHome = Spawn(settings.queenHome, BoardLayout.QueenHome(rules.BridgeCount - 1));
+                queenPlan = SpawnMarker(settings.queenPlan.gameObject, BoardLayout.QueenPlan).GetComponent<QueenPlan>();
             }
 
             RefreshMarkers();
@@ -329,6 +336,20 @@ namespace AntBridge
             }
 
             helpSigns.Add(squad, Spawn(settings.helpSign, BoardLayout.HelpSign(islandIndex)).gameObject);
+        }
+
+        private void SpawnFrog(int bridge)
+        {
+            BridgeView view = bridges[bridge];
+            view.Frog = Spawn(settings.frog.gameObject, BoardLayout.BridgeMarker(bridge)).GetComponent<Frog>();
+            view.Frog.Setup();
+            view.FrogWish = SpawnMarker(settings.frogWish, BoardLayout.FrogWish(bridge)).gameObject;
+
+            GameObject prefab = rules.FrogFood(bridge).Prefab;
+            Transform food = SpawnMarker(prefab, BoardLayout.FrogWish(bridge) - boardCamera.transform.forward); // in front of the bubble
+            food.rotation = prefab.transform.rotation;
+            food.localScale *= settings.nextFoodScale;
+            view.FrogWishFood = food.gameObject;
         }
 
         private PileView SpawnPile(int islandIndex, int line, int pile, int place)
@@ -469,7 +490,7 @@ namespace AntBridge
         {
             point = default;
             LevelData.TutorialStep step = rules != null && !rules.IsWon ? CurrentStep : null;
-            if (step == null) return false;
+            if (step == null) return TryGetQueenHint(out point);
 
             switch (step.target)
             {
@@ -486,6 +507,35 @@ namespace AntBridge
                     point = isChosen ? bridges[step.index].Marker.position : BoardLayout.SlotTapPoint(FindSlotOf(step.squad));
                     return true;
             }
+        }
+
+        // All food is home but the queen cannot cross yet: point at the next tap that builds the missing bridge.
+        private bool TryGetQueenHint(out Vector3 point)
+        {
+            point = default;
+            if (queen == null || rules.IsWon || isStuck || deliveredFood < totalFood) return false;
+
+            if (FindBuilderSlot() >= 0)
+            {
+                point = bridges[rules.ReachableIslands].Marker.position;
+                return true;
+            }
+
+            for (int i = 0; i < rules.SlotCount; i++)
+            {
+                if (rules.SquadInSlot(i) == null) continue;
+                point = BoardLayout.SlotTapPoint(i);
+                return true;
+            }
+
+            for (int i = 0; i < rules.LaneCount; i++)
+            {
+                if (rules.SquadsInLane(i) == 0) continue;
+                point = BoardLayout.LaneTapPoint(i);
+                return true;
+            }
+
+            return false;
         }
 
         private int FindSlotOf(AntType type)
@@ -514,6 +564,13 @@ namespace AntBridge
                 if (bridges[i].Marker.gameObject.activeSelf && BoardLayout.IsNear(ray, bridges[i].Marker.position, MarkerRadius))
                 {
                     TryBuild(i);
+                    return;
+                }
+
+                if (bridges[i].Frog != null && BoardLayout.IsNear(ray, bridges[i].Frog.transform.position, MarkerRadius))
+                {
+                    bridges[i].Frog.Bounce();
+                    SoundMade?.Invoke(SoundId.NotAllowed);
                     return;
                 }
 
@@ -750,7 +807,8 @@ namespace AntBridge
             for (int i = 0; i < bridges.Count; i++)
             {
                 bool isBuilt = rules.SquadInBridge(i) != null;
-                bridges[i].Marker.gameObject.SetActive(!isBuilt && rules.CanReachBridge(i));
+                bridges[i].Marker.gameObject.SetActive(!isBuilt && rules.CanReachBridge(i) && bridges[i].Frog == null);
+                if (queenPlan != null) queenPlan.ShowBridge(i, isBuilt);
                 bridges[i].RecallMarker.gameObject.SetActive(isBuilt && bridges[i].IsReady && rules.CanReachBridge(i) && !rules.IsWon && !rules.IsGlued(i));
                 bridges[i].LockMarker.gameObject.SetActive(rules.IsGlued(i));
             }
@@ -949,9 +1007,11 @@ namespace AntBridge
             GameObject food = piles[PileKey(haul.Island, haul.Line, haul.Pile)].Foods[order];
             ant.PickUp(food.transform);
             OnPickedUp(haul);
+            bool isForFrog = haul.FrogBridge >= 0;
+            if (isForFrog) yield return FeedFrog(ant, food, haul.FrogBridge, order);
             path.Clear();
             BoardLayout.AddWayBack(path, bridgeCount);
-            ant.Walk(path, settings.pickUp.duration);
+            ant.Walk(path, isForFrog ? 0f : settings.pickUp.duration);
             while (ant.IsWalking) yield return null;
             FinishCrossing(bridgeCount);
             if (PilesOf(haul.Island, haul.Line)[haul.Pile].GluesBridges) SpreadHoney(bridgeCount);
@@ -963,9 +1023,45 @@ namespace AntBridge
 
             ant.Shrink();
             while (!ant.IsGone) yield return null;
-            pool.Release(food);
             pool.Release(ant.gameObject);
+            if (isForFrog) yield break; // the frog has the food already
+            pool.Release(food);
             Deliver(1);
+        }
+
+        // One ant brings its food to the frog. The last one makes it leave.
+        private IEnumerator FeedFrog(Ant ant, GameObject food, int bridge, int order)
+        {
+            Frog frog = bridges[bridge].Frog;
+            path.Clear();
+            path.Add(BoardLayout.FrogFront(bridge, order) + Vector3.back * 2.2f); // the free middle of the island first
+            path.Add(BoardLayout.FrogFront(bridge, order));
+            ant.Walk(path, settings.pickUp.duration);
+            while (ant.IsWalking) yield return null;
+
+            Transform item = ant.PutDown(transform);
+            Tween.Position(item, new TweenSettings<Vector3>(BoardLayout.FrogMouth(bridge), settings.feed));
+            Tween.Scale(item, new TweenSettings<Vector3>(item.localScale * 0.3f, settings.feed));
+            yield return new WaitForSeconds(settings.feed.duration);
+            pool.Release(food);
+            frog.Bounce();
+            SoundMade?.Invoke(SoundId.Eat);
+            CountFood(1);
+            if (++bridges[bridge].FrogMeals == BoardLayout.SquadSize) StartCoroutine(FrogLeaves(bridge));
+        }
+
+        private IEnumerator FrogLeaves(int bridge)
+        {
+            BridgeView view = bridges[bridge];
+            pool.Release(view.FrogWish);
+            pool.Release(view.FrogWishFood);
+            yield return new WaitForSeconds(settings.feed.duration);
+            SoundMade?.Invoke(SoundId.Frog);
+            view.Frog.Leave();
+            while (!view.Frog.IsGone) yield return null;
+            pool.Release(view.Frog.gameObject);
+            view.Frog = null;
+            RefreshMarkers();
         }
 
         private void Deliver(int food)
@@ -973,7 +1069,11 @@ namespace AntBridge
             Tween.CompleteAll(onTarget: house);
             Tween.PunchScale(house, settings.houseBounce);
             SoundMade?.Invoke(SoundId.Deliver);
+            CountFood(food);
+        }
 
+        private void CountFood(int food)
+        {
             deliveredFood += food;
             ReportProgress(false);
             FinishIfWon();
@@ -1015,6 +1115,7 @@ namespace AntBridge
                     if (!ant.IsWalking) ant.Jump();
             }
 
+            pool.Release(queenPlan.gameObject);
             path.Clear();
             BoardLayout.AddQueensWay(path, rules.BridgeCount);
             queen.Walk(path, 0f);

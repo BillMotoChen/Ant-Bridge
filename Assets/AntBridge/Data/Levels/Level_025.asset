@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4db86cff2c5204d24ab3b9d189ba307e, type: 3}
+  m_Name: Level_025
+  m_EditorClassIdentifier: Assembly-CSharp::AntBridge.LevelData
+  slotCount: 3
+  lanes:
+  - squads:
+    - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
+    - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    mysterySquads: 02000000
+  - squads:
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
+    - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
+    - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    mysterySquads: 02000000
+  - squads:
+    - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
+    - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
+    - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
+    mysterySquads: 02000000
+  islands:
+  - foodLines:
+    - piles:
+      - {fileID: 11400000, guid: b0390c853c4604335ab0000446edc1ca, type: 2}
+      - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
+      - {fileID: 11400000, guid: 25a781baf2eff4868a3efd9771bd3416, type: 2}
+      - {fileID: 11400000, guid: 7520e10faeecf4663a7e4c68fc7dbb94, type: 2}
+    - piles:
+      - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
+      - {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
+      - {fileID: 11400000, guid: 25a781baf2eff4868a3efd9771bd3416, type: 2}
+      - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
+    decoration: {fileID: 0}
+    lostSquad: {fileID: 0}
+    frogFood: {fileID: 0}
+  - foodLines:
+    - piles:
+      - {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
+      - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
+      - {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
+      - {fileID: 11400000, guid: 25a781baf2eff4868a3efd9771bd3416, type: 2}
+      - {fileID: 11400000, guid: b0390c853c4604335ab0000446edc1ca, type: 2}
+    decoration: {fileID: 0}
+    lostSquad: {fileID: 0}
+    frogFood: {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
+  queenMoves: 1
+  tipText: 
+  tipPicture: {fileID: 0}
+  tutorial: []
