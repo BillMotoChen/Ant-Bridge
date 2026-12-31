@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace AntBridge
 {
-    /// <summary>Decides which level is played: start, restart and next. All levels use this one scene.</summary>
+    /// <summary>Decides which level is played and saves the progress. All levels use this one scene.</summary>
     public class GameFlow : MonoBehaviour
     {
         private const int TargetFrameRate = 60;
@@ -19,22 +19,28 @@ namespace AntBridge
         [SerializeField] private Button stuckUndoButton;
         [SerializeField] private Button stuckRestartButton;
 
-        [Tooltip("Level to start with when pressing Play. 1 is the first level in the list.")]
-        [SerializeField, Min(1)] private int startLevel = 1;
+        private readonly ISaveService saveService = new EasySaveService();
+        private int levelIndex; // the level on screen; player.level already moves on when it is won
 
-        private int levelIndex;
+        public PlayerData Player { get; private set; }
+        public int LevelCount => levels.Count;
+        public int CurrentLevel => levelIndex + 1;
 
-        private void Awake() => Application.targetFrameRate = TargetFrameRate;
+        private void Awake()
+        {
+            Application.targetFrameRate = TargetFrameRate;
+            Player = saveService.Load();
+        }
 
         private void OnEnable()
         {
             board.FoodDelivered += hud.ShowProgress;
-            board.LevelCompleted += hud.ShowWin;
+            board.LevelCompleted += OnLevelCompleted;
             board.Stuck += hud.ShowStuck;
             board.UndoAvailableChanged += hud.ShowUndoAvailable;
             restartButton.onClick.AddListener(StartLevel);
             undoButton.onClick.AddListener(board.Undo);
-            nextButton.onClick.AddListener(StartNextLevel);
+            nextButton.onClick.AddListener(StartSavedLevel);
             stuckUndoButton.onClick.AddListener(UndoStuckMove);
             stuckRestartButton.onClick.AddListener(StartLevel);
         }
@@ -42,20 +48,45 @@ namespace AntBridge
         private void OnDisable()
         {
             board.FoodDelivered -= hud.ShowProgress;
-            board.LevelCompleted -= hud.ShowWin;
+            board.LevelCompleted -= OnLevelCompleted;
             board.Stuck -= hud.ShowStuck;
             board.UndoAvailableChanged -= hud.ShowUndoAvailable;
             restartButton.onClick.RemoveListener(StartLevel);
             undoButton.onClick.RemoveListener(board.Undo);
-            nextButton.onClick.RemoveListener(StartNextLevel);
+            nextButton.onClick.RemoveListener(StartSavedLevel);
             stuckUndoButton.onClick.RemoveListener(UndoStuckMove);
             stuckRestartButton.onClick.RemoveListener(StartLevel);
         }
 
-        private void Start()
+        private void Start() => StartSavedLevel();
+
+        // Phones may close a game in the background without telling it.
+        private void OnApplicationPause(bool isPaused)
         {
-            levelIndex = Mathf.Clamp(startLevel - 1, 0, levels.Count - 1);
+            if (isPaused) SavePlayer();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) SavePlayer();
+        }
+
+        public void SavePlayer() => saveService.Save(Player);
+
+        /// <summary>Starts the level in the player data.</summary>
+        public void StartSavedLevel()
+        {
+            Player.level = Mathf.Clamp(Player.level, 1, levels.Count);
+            levelIndex = Player.level - 1;
             StartLevel();
+        }
+
+        // After the last level it starts over from the first one.
+        private void OnLevelCompleted()
+        {
+            Player.level = CurrentLevel % levels.Count + 1;
+            SavePlayer();
+            hud.ShowWin();
         }
 
         private void StartLevel()
@@ -68,13 +99,6 @@ namespace AntBridge
         {
             hud.HideStuck();
             board.Undo();
-        }
-
-        // After the last level it starts over from the first one.
-        private void StartNextLevel()
-        {
-            levelIndex = (levelIndex + 1) % levels.Count;
-            StartLevel();
         }
     }
 }
