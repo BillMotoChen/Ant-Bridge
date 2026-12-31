@@ -1,10 +1,11 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace AntBridge
 {
     /// <summary>Decides which level is played and saves the progress. All levels use this one scene.</summary>
-    public class GameFlow : MonoBehaviour
+    public class GameFlow : MonoBehaviour, IPlayerSession
     {
         private const int TargetFrameRate = 60;
 
@@ -18,6 +19,12 @@ namespace AntBridge
         [Header("Stuck window")]
         [SerializeField] private Button stuckUndoButton;
         [SerializeField] private Button stuckRestartButton;
+
+        [Header("Pause window")]
+        [SerializeField] private Button pauseButton;
+        [SerializeField] private Button resumeButton;
+        [SerializeField] private Button pauseRestartButton;
+        [SerializeField] private Button homeButton;
 
         private readonly ISaveService saveService = new EasySaveService();
         private int levelIndex; // the level on screen; player.level already moves on when it is won
@@ -43,6 +50,10 @@ namespace AntBridge
             nextButton.onClick.AddListener(StartSavedLevel);
             stuckUndoButton.onClick.AddListener(UndoStuckMove);
             stuckRestartButton.onClick.AddListener(StartLevel);
+            pauseButton.onClick.AddListener(hud.ShowPause);
+            resumeButton.onClick.AddListener(hud.HidePause);
+            pauseRestartButton.onClick.AddListener(StartLevel);
+            homeButton.onClick.AddListener(GoHome);
         }
 
         private void OnDisable()
@@ -56,6 +67,10 @@ namespace AntBridge
             nextButton.onClick.RemoveListener(StartSavedLevel);
             stuckUndoButton.onClick.RemoveListener(UndoStuckMove);
             stuckRestartButton.onClick.RemoveListener(StartLevel);
+            pauseButton.onClick.RemoveListener(hud.ShowPause);
+            resumeButton.onClick.RemoveListener(hud.HidePause);
+            pauseRestartButton.onClick.RemoveListener(StartLevel);
+            homeButton.onClick.RemoveListener(GoHome);
         }
 
         private void Start() => StartSavedLevel();
@@ -99,6 +114,13 @@ namespace AntBridge
         {
             hud.HideStuck();
             board.Undo();
+        }
+
+        private void GoHome()
+        {
+            homeButton.interactable = false; // a second tap must not load the scene twice
+            SavePlayer(); // the home scene reads the file again
+            SceneManager.LoadScene(SceneNames.Home);
         }
     }
 }

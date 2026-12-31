@@ -3,13 +3,14 @@ using System;
 using System.Reflection;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace AntBridge.DebugTools
 {
     /// <summary>
     /// Test tool for the Editor and development builds: jump to any level and change the player data.
-    /// It creates itself when the game starts, so nothing in the scene knows about it.
+    /// It creates itself in every scene that has player data, so nothing in the scene knows about it.
     /// Delete the DebugTools folder to remove it.
     /// </summary>
     public class DebugMenu : MonoBehaviour
@@ -23,18 +24,29 @@ namespace AntBridge.DebugTools
         private static readonly Color Current = new(0.93f, 0.43f, 0.12f);
         private static readonly Color Danger = new(0.7f, 0.2f, 0.18f);
 
-        private GameFlow flow;
+        private IPlayerSession session;
         private GameObject openButton, window;
         private RectTransform content;
 
+        // The first scene does not always raise sceneLoaded in the Editor, so its menu is made here.
+        // Removing before adding keeps it to one, because static values survive between two Play sessions in this project.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Create()
+        private static void CreateInFirstScene()
         {
-            var gameFlow = FindAnyObjectByType<GameFlow>();
-            if (gameFlow == null) return; // another scene, for example the art preview
+            SceneManager.sceneLoaded -= Create;
+            SceneManager.sceneLoaded += Create;
+            Create(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
+        private static void Create(Scene scene, LoadSceneMode mode)
+        {
+            IPlayerSession found = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+                if (root.TryGetComponent(out found)) break;
+            if (found == null) return; // another scene, for example the art preview
 
             var menu = new GameObject("Debug Menu", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)).AddComponent<DebugMenu>();
-            menu.flow = gameFlow;
+            menu.session = found;
             menu.Build();
         }
 
@@ -125,15 +137,15 @@ namespace AntBridge.DebugTools
 
             AddLabel(AddRow(), "Level", 38f);
             RectTransform row = null;
-            for (int i = 1; i <= flow.LevelCount; i++)
+            for (int i = 1; i <= session.LevelCount; i++)
             {
                 if ((i - 1) % LevelsPerRow == 0) row = AddRow();
                 int level = i;
-                AddButton(row, i.ToString(), i == flow.CurrentLevel ? Current : Button, () => PlayLevel(level)).name = "Level " + i;
+                AddButton(row, i.ToString(), i == session.CurrentLevel ? Current : Button, () => PlayLevel(level)).name = "Level " + i;
             }
 
             // Keeps the buttons of a last, half filled row as wide as the others.
-            for (int i = flow.LevelCount; i % LevelsPerRow != 0; i++) Child("Empty", row).gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            for (int i = session.LevelCount; i % LevelsPerRow != 0; i++) Child("Empty", row).gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
             AddLabel(AddRow(), "Player data", 38f);
             foreach (FieldInfo field in typeof(PlayerData).GetFields(BindingFlags.Public | BindingFlags.Instance))
@@ -144,9 +156,9 @@ namespace AntBridge.DebugTools
 
         private void PlayLevel(int level)
         {
-            flow.Player.level = level;
-            flow.StartSavedLevel();
-            flow.SavePlayer();
+            session.Player.level = level;
+            session.StartSavedLevel();
+            session.SavePlayer();
             Close();
         }
 
@@ -154,7 +166,7 @@ namespace AntBridge.DebugTools
         {
             var empty = new PlayerData();
             foreach (FieldInfo field in typeof(PlayerData).GetFields(BindingFlags.Public | BindingFlags.Instance))
-                field.SetValue(flow.Player, field.GetValue(empty));
+                field.SetValue(session.Player, field.GetValue(empty));
             Apply(true);
         }
 
@@ -162,7 +174,7 @@ namespace AntBridge.DebugTools
 
         private void AddField(FieldInfo field)
         {
-            object value = field.GetValue(flow.Player);
+            object value = field.GetValue(session.Player);
             RectTransform row = AddRow();
             row.name = "Field " + field.Name;
             AddLabel(row, field.Name, 36f);
@@ -218,14 +230,14 @@ namespace AntBridge.DebugTools
 
         private void Change(FieldInfo field, object value)
         {
-            field.SetValue(flow.Player, value);
+            field.SetValue(session.Player, value);
             Apply(field.Name == nameof(PlayerData.level));
         }
 
         private void Apply(bool isLevelChanged)
         {
-            if (isLevelChanged) flow.StartSavedLevel();
-            flow.SavePlayer();
+            if (isLevelChanged) session.StartSavedLevel();
+            session.SavePlayer();
             Refresh();
         }
 

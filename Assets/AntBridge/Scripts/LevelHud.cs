@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>Level number, progress bar and the windows for winning and being stuck.</summary>
+    /// <summary>Level number, progress bar and the windows for pausing, winning and being stuck.</summary>
     public class LevelHud : MonoBehaviour
     {
         private const string LevelTitleKey = "level_title";
@@ -18,6 +18,10 @@ namespace AntBridge
 
         [Tooltip("Faded while there is nothing to undo.")]
         [SerializeField] private CanvasGroup undoButton;
+
+        [Header("Pause window")]
+        [SerializeField] private GameObject pauseScreen;
+        [SerializeField] private RectTransform pausePanel;
 
         [Header("Win window")]
         [SerializeField] private GameObject winScreen;
@@ -41,6 +45,7 @@ namespace AntBridge
             Tween.StopAll(onTarget: winPanel);
             winScreen.SetActive(false);
             HideStuck();
+            HidePause();
         }
 
         public void ShowProgress(int delivered, int total)
@@ -58,8 +63,18 @@ namespace AntBridge
             undoButton.interactable = isAvailable;
         }
 
+        public void ShowPause() => Open(pauseScreen, pausePanel);
+
+        public void HidePause()
+        {
+            Tween.StopAll(onTarget: pausePanel);
+            pauseScreen.SetActive(false);
+        }
+
+        // Ants that were already walking can finish the level while the pause window is open.
         public void ShowWin()
         {
+            HidePause();
             winLabel.SetText(textTable.Get(LevelClearKey));
             Open(winScreen, winPanel);
         }
@@ -67,6 +82,7 @@ namespace AntBridge
         /// <summary>Shows how much of the food was brought home.</summary>
         public void ShowStuck(int delivered, int total)
         {
+            HidePause();
             float progress = total > 0 ? (float)delivered / total : 0f;
             stuckLabel.SetText("{0}%", Mathf.FloorToInt(progress * 100f));
             stuckFill.gameObject.SetActive(progress > 0f);

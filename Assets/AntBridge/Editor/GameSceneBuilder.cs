@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEditor;
@@ -5,6 +6,7 @@ using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -18,17 +20,17 @@ namespace AntBridge.EditorTools
     /// </summary>
     public static class GameSceneBuilder
     {
-        private const string Root = "Assets/AntBridge/";
+        internal const string Root = "Assets/AntBridge/";
         private const string Models = Root + "Art/Models/";
         private const string Ui = Root + "Art/UI/";
-        private const string ScenePath = Root + "Scenes/Game.unity";
+        internal const string ScenePath = Root + "Scenes/Game.unity";
         private const string AntControllerPath = Root + "Art/Animations/Ant.controller";
 
         private const string Prefabs = Root + "Prefabs/";
         private const string Data = Root + "Data/";
-        private const float UiScale = 1080f / 390f; // the design is drawn on a 390 wide phone
+        internal const float UiScale = 1080f / 390f; // the design is drawn on a 390 wide phone
 
-        private static readonly Color32 Ink = new(0x3E, 0x2A, 0x1E, 0xFF);
+        internal static readonly Color32 Ink = new(0x3E, 0x2A, 0x1E, 0xFF);
 
         [MenuItem("Ant Bridge/Build Game Scene")]
         public static void Build()
@@ -51,13 +53,13 @@ namespace AntBridge.EditorTools
 
             Directory.CreateDirectory(Root + "Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            HomeSceneBuilder.SetBuildScenes();
             AssetDatabase.SaveAssets();
             Debug.Log("[Ant Bridge] Game scene saved to " + ScenePath);
         }
 
         // The camera is far away with a narrow view, so the default 50 m shadow distance would hide every shadow.
-        private static void SetUpShadows()
+        internal static void SetUpShadows()
         {
             foreach (string path in new[] { "Assets/Settings/Mobile_RPAsset.asset", "Assets/Settings/PC_RPAsset.asset" })
             {
@@ -68,7 +70,7 @@ namespace AntBridge.EditorTools
             }
         }
 
-        private static Camera AddCamera()
+        internal static Camera AddCamera()
         {
             var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" };
             var camera = cameraObject.GetComponent<Camera>();
@@ -121,7 +123,7 @@ namespace AntBridge.EditorTools
             return board;
         }
 
-        private static LevelList GetLevels()
+        internal static LevelList GetLevels()
         {
             AntType blue = GetAntType("Blue"), red = GetAntType("Red"), yellow = GetAntType("Yellow"), white = GetAntType("White");
             FoodType blueberry = GetFoodType("Blueberry", blue, 0.31f);
@@ -243,7 +245,7 @@ namespace AntBridge.EditorTools
             for (int i = 0; i < content.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = content[i];
         }
 
-        private static T LoadOrCreate<T>(string name, System.Action<SerializedObject> fill) where T : ScriptableObject
+        internal static T LoadOrCreate<T>(string name, System.Action<SerializedObject> fill) where T : ScriptableObject
         {
             string path = Data + name + ".asset";
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
@@ -320,7 +322,7 @@ namespace AntBridge.EditorTools
         }
 
         // States without transitions: the gameplay code will choose which one to play.
-        private static AnimatorController BuildAntController()
+        internal static AnimatorController BuildAntController()
         {
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(AntControllerPath);
             if (controller != null) return controller;
@@ -333,15 +335,8 @@ namespace AntBridge.EditorTools
 
         private static void BuildHud(Camera camera, LevelBoard levelBoard)
         {
-            var canvasObject = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(LevelHud));
-            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            var events = new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            GameObject canvasObject = AddCanvas("HUD");
+            var hud = canvasObject.AddComponent<LevelHud>();
 
             RectTransform tapArea = Rect("Tap Area", canvasObject.transform);
             Stretch(tapArea, 0f, 0f);
@@ -358,7 +353,7 @@ namespace AntBridge.EditorTools
             var top = new Vector2(0.5f, 1f);
             var topRight = new Vector2(1f, 1f);
             var bottom = new Vector2(0.5f, 0f);
-            IconButton("Pause Button", "Icon_Pause", safe, topLeft, new Vector2(14f, -10f), new Vector2(44f, 46f));
+            Image pause = IconButton("Pause Button", "Icon_Pause", safe, topLeft, new Vector2(14f, -10f), new Vector2(44f, 46f));
             Button restart = AddButton(IconButton("Restart Button", "Icon_Restart", safe, topRight, new Vector2(-14f, -10f), new Vector2(44f, 46f)));
             Button undo = AddButton(IconButton("Undo Button", "Icon_Undo", safe, bottom, new Vector2(-63f, 10f), new Vector2(110f, 46f)));
             IconButton("Hint Button", "Icon_Hint", safe, bottom, new Vector2(63f, 10f), new Vector2(110f, 46f));
@@ -380,10 +375,21 @@ namespace AntBridge.EditorTools
             Connect(tutorial, "boardCamera", camera);
             Connect(tutorial, "hand", hand);
 
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform pauseScreen = Rect("Pause Screen", canvasObject.transform);
+            Stretch(pauseScreen, 0f, 0f);
+            pauseScreen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            Image pausePanel = Picture("Pause Panel", "Panel_Cream", pauseScreen, center, Vector2.zero, new Vector2(272f, 196f));
+            Picture("Ant", "Ant_Pause_White", pausePanel.transform, top, new Vector2(0f, 142f), new Vector2(150f, 180f));
+            Image resume = Picture("Resume Button", "Btn_Orange", pausePanel.transform, bottom, new Vector2(0f, 94f), new Vector2(222f, 68f));
+            Picture("Icon", "Icon_Play_White", resume.transform, center, new Vector2(0f, 3f), new Vector2(46f, 46f));
+            Image home = IconButton("Home Button", "Icon_Home", pausePanel.transform, bottom, new Vector2(-58f, 30f), new Vector2(106f, 52f));
+            Image pauseRestart = IconButton("Pause Restart Button", "Icon_Restart", pausePanel.transform, bottom, new Vector2(58f, 30f), new Vector2(106f, 52f));
+            pauseScreen.gameObject.SetActive(false);
+
             RectTransform winScreen = Rect("Win Screen", canvasObject.transform);
             Stretch(winScreen, 0f, 0f);
             winScreen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
-            var center = new Vector2(0.5f, 0.5f);
             Image panel = Picture("Win Panel", "Panel_Cream", winScreen, center, Vector2.zero, new Vector2(300f, 200f));
             TMP_Text winLabel = Label("Level Clear!", panel.transform, new Vector2(0f, -32f), new Vector2(270f, 44f), 34f);
             Image next = Picture("Next Button", "Btn_Orange", panel.transform, bottom, new Vector2(0f, 34f), new Vector2(180f, 64f));
@@ -409,7 +415,8 @@ namespace AntBridge.EditorTools
             Image stuckRestart = IconButton("Stuck Restart Button", "Icon_Restart", stuckPanel.transform, bottom, new Vector2(0f, 30f), new Vector2(104f, 52f));
             stuckScreen.gameObject.SetActive(false);
 
-            var hud = canvasObject.GetComponent<LevelHud>();
+            Connect(hud, "pauseScreen", pauseScreen.gameObject);
+            Connect(hud, "pausePanel", pausePanel.rectTransform);
             Connect(hud, "stuckScreen", stuckScreen.gameObject);
             Connect(hud, "stuckPanel", stuckPanel.rectTransform);
             Connect(hud, "stuckLabel", stuckLabel);
@@ -431,6 +438,10 @@ namespace AntBridge.EditorTools
             Connect(flow, "nextButton", AddButton(next));
             Connect(flow, "stuckUndoButton", AddButton(stuckUndo));
             Connect(flow, "stuckRestartButton", AddButton(stuckRestart));
+            Connect(flow, "pauseButton", AddButton(pause));
+            Connect(flow, "resumeButton", AddButton(resume));
+            Connect(flow, "pauseRestartButton", AddButton(pauseRestart));
+            Connect(flow, "homeButton", AddButton(home));
 
             var board = camera.gameObject.AddComponent<BoardCamera>();
             Connect(board, "playArea", playArea);
@@ -439,13 +450,50 @@ namespace AntBridge.EditorTools
             board.Fit(camera, new Rect(0f, 66f * UiScale, 1080f, 1920f - 134f * UiScale), new Vector2(1080f, 1920f));
         }
 
-        private static TextTable GetTextTable()
+        internal static GameObject AddCanvas(string name)
+        {
+            var canvasObject = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080f, 1920f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+
+            var events = new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            AssignInput(events.GetComponent<InputSystemUIInputModule>());
+            return canvasObject;
+        }
+
+        // The project's own input file. The built-in default actions stop working when a second scene is built.
+        private static void AssignInput(InputSystemUIInputModule module)
+        {
+            const string path = "Assets/InputSystem_Actions.inputactions";
+            var actions = new Dictionary<string, InputActionReference>();
+            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
+                if (asset is InputActionReference reference) actions[reference.name] = reference;
+
+            module.actionsAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(path);
+            module.point = actions["UI/Point"];
+            module.leftClick = actions["UI/Click"];
+            module.rightClick = actions["UI/RightClick"];
+            module.middleClick = actions["UI/MiddleClick"];
+            module.scrollWheel = actions["UI/ScrollWheel"];
+            module.move = actions["UI/Navigate"];
+            module.submit = actions["UI/Submit"];
+            module.cancel = actions["UI/Cancel"];
+        }
+
+        internal static TextTable GetTextTable()
         {
             TextTable table = LoadOrCreate<TextTable>("TextTable", null);
             var data = new SerializedObject(table);
             SerializedProperty entries = data.FindProperty("entries");
             AddText(entries, "level_title", "Level {0}");
             AddText(entries, "level_clear", "Level Clear!");
+            AddText(entries, "coming_soon", "Coming soon!");
+            AddText(entries, "shop", "Shop");
+            AddText(entries, "season_pass", "Season Pass");
+            AddText(entries, "ranking", "Ranking");
             data.ApplyModifiedPropertiesWithoutUndo();
             return table;
         }
@@ -461,7 +509,7 @@ namespace AntBridge.EditorTools
             entry.FindPropertyRelative("english").stringValue = english;
         }
 
-        private static void Connect(Object target, string field, Object value)
+        internal static void Connect(Object target, string field, Object value)
         {
             var data = new SerializedObject(target);
             data.FindProperty(field).objectReferenceValue = value;
@@ -469,7 +517,7 @@ namespace AntBridge.EditorTools
         }
 
         // Models face +Z, so a half turn makes them face the camera.
-        private static Transform Model(string model, Transform parent, Vector3 position, float pitch = 0f, float yaw = 0f, float scale = 1f)
+        internal static Transform Model(string model, Transform parent, Vector3 position, float pitch = 0f, float yaw = 0f, float scale = 1f)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(Models + model + ".fbx");
             Transform instance = ((GameObject)PrefabUtility.InstantiatePrefab(asset, parent)).transform;
@@ -478,16 +526,16 @@ namespace AntBridge.EditorTools
             return instance;
         }
 
-        private static Sprite Sprite(string name) => AssetDatabase.LoadAssetAtPath<Sprite>(Ui + name + ".png");
+        internal static Sprite Sprite(string name) => AssetDatabase.LoadAssetAtPath<Sprite>(Ui + name + ".png");
 
-        private static RectTransform Rect(string name, Transform parent)
+        internal static RectTransform Rect(string name, Transform parent)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
             rect.SetParent(parent, false);
             return rect;
         }
 
-        private static void Stretch(RectTransform rect, float topSpace, float bottomSpace)
+        internal static void Stretch(RectTransform rect, float topSpace, float bottomSpace)
         {
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
@@ -496,14 +544,14 @@ namespace AntBridge.EditorTools
         }
 
         // Position and size use the design's units.
-        private static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
         {
             rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
             rect.anchoredPosition = position * UiScale;
             rect.sizeDelta = size * UiScale;
         }
 
-        private static Image Picture(string name, string sprite, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static Image Picture(string name, string sprite, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
             RectTransform rect = Rect(name, parent);
             Place(rect, anchor, position, size);
@@ -515,14 +563,14 @@ namespace AntBridge.EditorTools
             return image;
         }
 
-        private static Image IconButton(string name, string icon, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static Image IconButton(string name, string icon, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
             Image back = Picture(name, "Btn_White", parent, anchor, position, size);
             Picture("Icon", icon, back.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), new Vector2(36f, 36f));
             return back;
         }
 
-        private static Button AddButton(Image image)
+        internal static Button AddButton(Image image)
         {
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
@@ -533,7 +581,7 @@ namespace AntBridge.EditorTools
         }
 
         // The text here is only a preview, LevelHud fills it from the text table.
-        private static TMP_Text Label(string text, Transform parent, Vector2 position, Vector2 size, float fontSize)
+        internal static TMP_Text Label(string text, Transform parent, Vector2 position, Vector2 size, float fontSize)
         {
             RectTransform rect = Rect("Label", parent);
             Place(rect, new Vector2(0.5f, 1f), position, size);

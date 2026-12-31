@@ -17,3 +17,11 @@ MonoBehaviour:
     english: Level {0}
   - key: level_clear
     english: Level Clear!
+  - key: coming_soon
+    english: Coming soon!
+  - key: shop
+    english: Shop
+  - key: season_pass
+    english: Season Pass
+  - key: ranking
+    english: Ranking
