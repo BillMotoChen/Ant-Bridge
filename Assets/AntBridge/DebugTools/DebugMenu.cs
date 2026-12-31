@@ -1,23 +1,24 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Reflection;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace AntBridge.DebugTools
 {
     /// <summary>
-    /// Test tool for the Editor and development builds: jump to any level and change the player data.
+    /// Test tool for the Editor and the phone: jump to any level and change the player data.
     /// It creates itself in every scene that has player data, so nothing in the scene knows about it.
-    /// Delete the DebugTools folder to remove it.
+    /// It is in every build. Delete the DebugTools folder to remove it before the game goes to a store or publisher.
     /// </summary>
     public class DebugMenu : MonoBehaviour
     {
         private const int LevelsPerRow = 5;
         private const float RowHeight = 110f;
         private const float Space = 16f;
+        private const float TapSlack = 0.08f; // inches a finger may slide and still count as a tap
 
         private static readonly Color Dark = new(0.13f, 0.13f, 0.16f, 0.96f);
         private static readonly Color Button = new(0.3f, 0.32f, 0.38f);
@@ -26,6 +27,8 @@ namespace AntBridge.DebugTools
 
         private IPlayerSession session;
         private GameObject openButton, window;
+        private EventSystem events;
+        private int gameDragThreshold;
         private RectTransform content;
 
         // The first scene does not always raise sceneLoaded in the Editor, so its menu is made here.
@@ -44,6 +47,9 @@ namespace AntBridge.DebugTools
             foreach (GameObject root in scene.GetRootGameObjects())
                 if (root.TryGetComponent(out found)) break;
             if (found == null) return; // another scene, for example the art preview
+
+            foreach (GameObject root in scene.GetRootGameObjects())
+                if (root.TryGetComponent(out DebugMenu _)) return;
 
             var menu = new GameObject("Debug Menu", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)).AddComponent<DebugMenu>();
             menu.session = found;
@@ -66,14 +72,14 @@ namespace AntBridge.DebugTools
             safe.sizeDelta = Vector2.zero;
             safe.gameObject.AddComponent<SafeAreaRoot>();
 
-            // Small and see-through, below the pause button.
-            Button open = AddButton(safe, "DEBUG", new Color(0f, 0f, 0f, 0.35f), Open, 30f);
+            // See-through, below the pause button, and big enough for a finger.
+            Button open = AddButton(safe, "DEBUG", new Color(0f, 0f, 0f, 0.35f), Open, 34f);
             openButton = open.gameObject;
             openButton.name = "Debug Open Button";
             var openRect = (RectTransform)open.transform;
             openRect.anchorMin = openRect.anchorMax = openRect.pivot = new Vector2(0f, 1f);
             openRect.anchoredPosition = new Vector2(39f, -180f);
-            openRect.sizeDelta = new Vector2(150f, 64f);
+            openRect.sizeDelta = new Vector2(190f, 110f);
 
             BuildWindow(safe);
             window.SetActive(false);
@@ -108,15 +114,32 @@ namespace AntBridge.DebugTools
             scroll.viewport = back;
         }
 
+        // A finger always slides a little. On a sharp phone screen that is more than the usual 10 pixels,
+        // so the list would scroll and the button under the finger would not react.
+        private void OnEnable()
+        {
+            events = EventSystem.current;
+            if (events != null) gameDragThreshold = events.pixelDragThreshold;
+        }
+
+        private void OnDisable() => AllowSliding(false);
+
+        private void AllowSliding(bool isAllowed)
+        {
+            if (events != null) events.pixelDragThreshold = isAllowed ? Mathf.Max(gameDragThreshold, Mathf.RoundToInt(Screen.dpi * TapSlack)) : gameDragThreshold;
+        }
+
         private void Open()
         {
             Refresh();
+            AllowSliding(true);
             window.SetActive(true);
             openButton.SetActive(false);
         }
 
         private void Close()
         {
+            AllowSliding(false);
             window.SetActive(false);
             openButton.SetActive(true);
         }
@@ -307,4 +330,3 @@ namespace AntBridge.DebugTools
         }
     }
 }
-#endif
