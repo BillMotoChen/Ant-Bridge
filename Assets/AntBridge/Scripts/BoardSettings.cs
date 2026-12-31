@@ -19,6 +19,16 @@ namespace AntBridge
         [Tooltip("The little ant that shows which color comes next in a lane.")]
         [Min(0.1f)] public float nextAntScale = 0.55f;
 
+        [Header("Food that grows back")]
+        [Tooltip("The pile behind moves to the front.")]
+        public TweenSettings foodMove = new(0.35f, Ease.InOutQuad);
+        [Tooltip("The new pile grows at the back.")]
+        public TweenSettings foodGrow = new(0.4f, Ease.OutBack);
+        [Tooltip("Seconds between one food and the next while a pile grows.")]
+        [Min(0f)] public float foodGrowInterval = 0.05f;
+        [Tooltip("The little food that shows what grows next.")]
+        [Min(0.1f)] public float nextFoodScale = 0.75f;
+
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]
         [Min(0f)] public float selectedHop = 0.25f;

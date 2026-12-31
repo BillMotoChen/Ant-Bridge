@@ -147,7 +147,12 @@ namespace AntBridge.EditorTools
                 new[] { new[] { blue, yellow, red, blue }, new[] { yellow, blue, yellow }, new[] { red, yellow, blue } },
                 new[] { new[] { yellow, blue }, new[] { yellow, blue } },
                 new[] { new[] { blue, red }, new[] { yellow, red } }));
-            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third));
+
+            // One island. The first level where food grows back after it is carried away.
+            LevelData fourth = LoadOrCreate<LevelData>("Levels/Level_004", data => SetLevel(data, sweets,
+                new[] { new[] { blue, red, yellow }, new[] { red, yellow, blue, red }, new[] { yellow, red, blue, red } },
+                new[] { new[] { blue, red, blue, red, blue }, new[] { yellow, red, yellow, red, yellow } }));
+            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third, fourth));
         }
 
         // Lanes: squads front to back. Islands: food lines, piles front to back. A decoration goes on an extra empty island.

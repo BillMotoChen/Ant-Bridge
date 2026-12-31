@@ -45,6 +45,26 @@ namespace AntBridge
             public AntType NextType;
         }
 
+        // One pile on screen.
+        private class PileView
+        {
+            public readonly GameObject[] Foods = new GameObject[BoardLayout.SquadSize];
+            public int FoodLeft = BoardLayout.SquadSize; // not picked up yet
+            public bool IsMoving;
+        }
+
+        // A food line with more piles than fit on the island. When the front pile is gone,
+        // the one behind it moves up and a new one grows at the back.
+        private class RefillLine
+        {
+            public int Island, Line;
+            public int Front;           // the pile that is at the front on screen
+            public int NextToLeave;     // the pile whose squad may set off next
+            public float NextLeaveTime; // gives the pile time to reach the front before that squad arrives
+            public QueueBadge Badge;
+            public GameObject NextFood;
+        }
+
         [SerializeField] private BoardSettings settings;
         [SerializeField] private TapArea tapArea;
         [SerializeField] private Camera boardCamera;
@@ -59,7 +79,8 @@ namespace AntBridge
         [SerializeField] private QueueBadge queueBadge;
 
         private readonly Dictionary<Squad, SquadView> squads = new();
-        private readonly Dictionary<int, GameObject[]> piles = new();
+        private readonly Dictionary<int, PileView> piles = new();
+        private readonly List<RefillLine> refillLines = new();
         private readonly List<Transform> slotTrays = new();
         private readonly List<BridgeView> bridges = new();
         private readonly List<LaneQueue> queues = new();
@@ -110,6 +131,7 @@ namespace AntBridge
             pool.ReleaseAll();
             squads.Clear();
             piles.Clear();
+            refillLines.Clear();
             slotTrays.Clear();
             queues.Clear();
             bridges.Clear();
@@ -230,26 +252,136 @@ namespace AntBridge
 
             for (int line = 0; line < data.foodLines.Count; line++)
             {
-                List<AntType> types = data.foodLines[line].piles;
-                for (int pile = 0; pile < types.Count; pile++)
+                int count = data.foodLines[line].piles.Count;
+                int taken = 0;
+                while (taken < count && rules.IsPileTaken(index, line, taken)) taken++;
+                totalFood += count * BoardLayout.SquadSize;
+                deliveredFood += taken * BoardLayout.SquadSize;
+
+                if (count <= BoardLayout.VisiblePiles)
                 {
-                    totalFood += BoardLayout.SquadSize;
-                    if (rules.IsPileTaken(index, line, pile))
-                    {
-                        deliveredFood += BoardLayout.SquadSize;
-                        continue;
-                    }
+                    for (int pile = taken; pile < count; pile++) SpawnPile(index, line, pile, pile);
+                    continue;
+                }
 
-                    var foods = new GameObject[BoardLayout.SquadSize];
-                    for (int i = 0; i < foods.Length; i++)
-                    {
-                        Vector3 position = BoardLayout.FoodPile(index, line, data.foodLines.Count, pile, types.Count, i);
-                        foods[i] = Spawn(types[pile].FoodPrefab, position + Vector3.up * types[pile].FoodHalfHeight).gameObject;
-                    }
+                var refill = new RefillLine
+                {
+                    Island = index,
+                    Line = line,
+                    Front = taken,
+                    NextToLeave = taken,
+                    Badge = SpawnMarker(queueBadge.gameObject, BoardLayout.FoodBadge(index, line, data.foodLines.Count)).GetComponent<QueueBadge>()
+                };
+                refillLines.Add(refill);
+                for (int place = 0; place < BoardLayout.VisiblePiles && taken + place < count; place++)
+                    SpawnPile(index, line, taken + place, place);
+                RefreshRefill(refill);
+            }
+        }
 
-                    piles.Add(PileKey(index, line, pile), foods);
+        private PileView SpawnPile(int islandIndex, int line, int pile, int place)
+        {
+            AntType type = PilesOf(islandIndex, line)[pile];
+            var view = new PileView();
+            for (int i = 0; i < view.Foods.Length; i++)
+                view.Foods[i] = Spawn(type.FoodPrefab, FoodPosition(islandIndex, line, pile, place, i)).gameObject;
+            piles.Add(PileKey(islandIndex, line, pile), view);
+            return view;
+        }
+
+        private List<AntType> PilesOf(int islandIndex, int line) => level.Islands[islandIndex].foodLines[line].piles;
+
+        // Place 0 is the front row of the island.
+        private Vector3 FoodPosition(int islandIndex, int line, int pile, int place, int food)
+        {
+            List<AntType> types = PilesOf(islandIndex, line);
+            int rows = Mathf.Min(types.Count, BoardLayout.VisiblePiles);
+            return BoardLayout.FoodPile(islandIndex, line, level.Islands[islandIndex].foodLines.Count, place, rows, food)
+                   + Vector3.up * types[pile].FoodHalfHeight;
+        }
+
+        // ---------- Food that grows back ----------
+
+        private RefillLine FindRefill(Haul haul)
+        {
+            foreach (RefillLine refill in refillLines)
+                if (refill.Island == haul.Island && refill.Line == haul.Line) return refill;
+            return null;
+        }
+
+        private void RefreshRefill(RefillLine refill)
+        {
+            List<AntType> types = PilesOf(refill.Island, refill.Line);
+            int next = refill.Front + BoardLayout.VisiblePiles;
+            int waiting = types.Count - next;
+            refill.Badge.gameObject.SetActive(waiting > 0);
+            if (refill.NextFood != null) pool.Release(refill.NextFood);
+            refill.NextFood = null;
+            if (waiting <= 0) return;
+
+            refill.Badge.SetCount(waiting);
+            int lineCount = level.Islands[refill.Island].foodLines.Count;
+            Transform food = SpawnMarker(types[next].FoodPrefab, BoardLayout.NextFood(refill.Island, refill.Line, lineCount));
+            food.rotation = types[next].FoodPrefab.transform.rotation;
+            food.localScale *= settings.nextFoodScale;
+            refill.NextFood = food.gameObject;
+        }
+
+        // The front pile is gone: move the next one up and grow a new one behind it.
+        private IEnumerator Refill(RefillLine refill)
+        {
+            refill.Front++;
+            int back = refill.Front + BoardLayout.VisiblePiles - 1;
+            if (piles.TryGetValue(PileKey(refill.Island, refill.Line, refill.Front), out PileView front))
+            {
+                front.IsMoving = true;
+                for (int i = 0; i < front.Foods.Length; i++)
+                {
+                    Vector3 target = FoodPosition(refill.Island, refill.Line, refill.Front, 0, i);
+                    Tween.Position(front.Foods[i].transform, new TweenSettings<Vector3>(target, settings.foodMove));
                 }
             }
+
+            RefreshRefill(refill);
+            if (back < PilesOf(refill.Island, refill.Line).Count)
+            {
+                PileView grown = SpawnPile(refill.Island, refill.Line, back, BoardLayout.VisiblePiles - 1);
+                for (int i = 0; i < grown.Foods.Length; i++)
+                {
+                    Transform food = grown.Foods[i].transform;
+                    TweenSettings grow = settings.foodGrow;
+                    grow.startDelay += i * settings.foodGrowInterval;
+                    Tween.Scale(food, new TweenSettings<Vector3>(Vector3.zero, food.localScale, grow));
+                }
+            }
+
+            if (front == null) yield break;
+            yield return new WaitForSeconds(settings.foodMove.duration);
+            front.IsMoving = false;
+        }
+
+        // Squads that want piles of the same line set off one after another.
+        private IEnumerator WaitForTurn(Haul haul)
+        {
+            RefillLine refill = FindRefill(haul);
+            if (refill == null) yield break;
+            while (refill.NextToLeave != haul.Pile || Time.time < refill.NextLeaveTime) yield return null;
+            refill.NextToLeave++;
+            refill.NextLeaveTime = Time.time + settings.foodMove.duration + BoardLayout.SquadSize * settings.antInterval;
+        }
+
+        private bool IsAtFront(Haul haul)
+        {
+            RefillLine refill = FindRefill(haul);
+            return refill == null || (refill.Front == haul.Pile && !piles[PileKey(haul.Island, haul.Line, haul.Pile)].IsMoving);
+        }
+
+        private void OnPickedUp(Haul haul)
+        {
+            PileView pile = piles[PileKey(haul.Island, haul.Line, haul.Pile)];
+            pile.FoodLeft--;
+            RefillLine refill = FindRefill(haul);
+            if (pile.FoodLeft == 0 && refill != null) StartCoroutine(Refill(refill));
         }
 
         private static int PileKey(int island, int line, int pile) => island * 10000 + line * 100 + pile;
@@ -502,7 +634,7 @@ namespace AntBridge
             for (int i = 0; i < bridges.Count; i++)
             {
                 bridges[i].Marker.localScale = markerScale * pulse;
-                if (bridges[i].RecallRequested && bridges[i].IsReady && bridges[i].Crossing == 0) Recall(i);
+                if (!rules.IsWon && bridges[i].RecallRequested && bridges[i].IsReady && bridges[i].Crossing == 0) Recall(i);
             }
         }
 
@@ -613,22 +745,27 @@ namespace AntBridge
         private IEnumerator CarryHome(SquadView squad, Haul haul)
         {
             yield return WaitForBridges(haul.Island + 1);
+            yield return WaitForTurn(haul);
 
             LeaveSlot(squad);
-            GameObject[] foods = piles[PileKey(haul.Island, haul.Line, haul.Pile)];
-            for (int i = 0; i < squad.Ants.Length; i++) StartCoroutine(CarryOne(squad.Ants[i], foods[i], haul.Island + 1, i));
+            for (int i = 0; i < squad.Ants.Length; i++) StartCoroutine(CarryOne(squad.Ants[i], haul, i));
         }
 
-        private IEnumerator CarryOne(Ant ant, GameObject food, int bridgeCount, int order)
+        private IEnumerator CarryOne(Ant ant, Haul haul, int order)
         {
+            int bridgeCount = haul.Island + 1;
+            int place = FindRefill(haul) == null ? haul.Pile : 0;
             path.Clear();
             BoardLayout.AddWayOut(path, bridgeCount);
-            Vector3 foodPosition = food.transform.position;
+            Vector3 foodPosition = FoodPosition(haul.Island, haul.Line, haul.Pile, place, order);
             path.Add(new Vector3(foodPosition.x, BoardLayout.GrassHeight, foodPosition.z - PickUpDistance));
             ant.Walk(path, order * settings.antInterval);
             while (ant.IsWalking) yield return null;
 
+            while (!IsAtFront(haul)) yield return null;
+            GameObject food = piles[PileKey(haul.Island, haul.Line, haul.Pile)].Foods[order];
             ant.PickUp(food.transform);
+            OnPickedUp(haul);
             path.Clear();
             BoardLayout.AddWayBack(path, bridgeCount);
             ant.Walk(path, settings.pickUp.duration);

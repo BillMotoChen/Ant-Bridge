@@ -41,7 +41,7 @@ namespace AntBridge
             progressFill.gameObject.SetActive(progress > 0f);
             Tween.StopAll(onTarget: progressFill);
             if (progress <= 0f) progressFill.anchorMax = new Vector2(0f, 1f);
-            else Tween.UIAnchorMax(progressFill, new TweenSettings<Vector2>(new Vector2(progress, 1f), progressMove));
+            else if (!Mathf.Approximately(progressFill.anchorMax.x, progress)) Tween.UIAnchorMax(progressFill, new TweenSettings<Vector2>(new Vector2(progress, 1f), progressMove));
         }
 
         public void ShowUndoAvailable(bool isAvailable)

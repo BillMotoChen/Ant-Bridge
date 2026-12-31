@@ -8,6 +8,7 @@ namespace AntBridge
     {
         public const int SquadSize = 6;
         public const int VisibleSquads = 2; // squads that fit on a lane; the others wait outside the screen
+        public const int VisiblePiles = 2;  // piles that fit on a food line; the others grow later
         public const float ShoreHeight = 0.86f;
         public const float GrassHeight = 0.9f;
 
@@ -53,10 +54,19 @@ namespace AntBridge
 
         public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food)
         {
-            float x = lineCount == 1 ? 0f : Mathf.Lerp(-2.75f, 2.75f, line / (lineCount - 1f));
+            float x = FoodLineX(line, lineCount);
             float z = pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f));
             return Island(island) + new Vector3(x, GrassHeight, z) + InGroup(food, 0.8f, 0.38f);
         }
+
+        /// <summary>Little food that shows what grows next, behind the food line.</summary>
+        public static Vector3 NextFood(int island, int line, int lineCount) =>
+            Island(island) + new Vector3(FoodLineX(line, lineCount) - 0.55f, GrassHeight, 2.1f);
+        public static Vector3 FoodBadge(int island, int line, int lineCount) =>
+            Island(island) + new Vector3(FoodLineX(line, lineCount) + 0.35f, GrassHeight, 2.1f);
+
+        private static float FoodLineX(int line, int lineCount) =>
+            lineCount == 1 ? 0f : Mathf.Lerp(-2.75f, 2.75f, line / (lineCount - 1f));
 
         /// <summary>Where the tutorial finger points: the middle of a squad.</summary>
         public static Vector3 LaneTapPoint(int lane) => new(ColumnX(lane), TrayFloor + 0.4f, -7.37f);
