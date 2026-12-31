@@ -1,0 +1,104 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace AntBridge
+{
+    /// <summary>Decides which level is played and saves the progress. All levels use this one scene.</summary>
+    public class GameFlow : MonoBehaviour
+    {
+        private const int TargetFrameRate = 60;
+
+        [SerializeField] private LevelList levels;
+        [SerializeField] private LevelBoard board;
+        [SerializeField] private LevelHud hud;
+        [SerializeField] private Button restartButton;
+        [SerializeField] private Button undoButton;
+        [SerializeField] private Button nextButton;
+
+        [Header("Stuck window")]
+        [SerializeField] private Button stuckUndoButton;
+        [SerializeField] private Button stuckRestartButton;
+
+        private readonly ISaveService saveService = new EasySaveService();
+        private int levelIndex; // the level on screen; player.level already moves on when it is won
+
+        public PlayerData Player { get; private set; }
+        public int LevelCount => levels.Count;
+        public int CurrentLevel => levelIndex + 1;
+
+        private void Awake()
+        {
+            Application.targetFrameRate = TargetFrameRate;
+            Player = saveService.Load();
+        }
+
+        private void OnEnable()
+        {
+            board.FoodDelivered += hud.ShowProgress;
+            board.LevelCompleted += OnLevelCompleted;
+            board.Stuck += hud.ShowStuck;
+            board.UndoAvailableChanged += hud.ShowUndoAvailable;
+            restartButton.onClick.AddListener(StartLevel);
+            undoButton.onClick.AddListener(board.Undo);
+            nextButton.onClick.AddListener(StartSavedLevel);
+            stuckUndoButton.onClick.AddListener(UndoStuckMove);
+            stuckRestartButton.onClick.AddListener(StartLevel);
+        }
+
+        private void OnDisable()
+        {
+            board.FoodDelivered -= hud.ShowProgress;
+            board.LevelCompleted -= OnLevelCompleted;
+            board.Stuck -= hud.ShowStuck;
+            board.UndoAvailableChanged -= hud.ShowUndoAvailable;
+            restartButton.onClick.RemoveListener(StartLevel);
+            undoButton.onClick.RemoveListener(board.Undo);
+            nextButton.onClick.RemoveListener(StartSavedLevel);
+            stuckUndoButton.onClick.RemoveListener(UndoStuckMove);
+            stuckRestartButton.onClick.RemoveListener(StartLevel);
+        }
+
+        private void Start() => StartSavedLevel();
+
+        // Phones may close a game in the background without telling it.
+        private void OnApplicationPause(bool isPaused)
+        {
+            if (isPaused) SavePlayer();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) SavePlayer();
+        }
+
+        public void SavePlayer() => saveService.Save(Player);
+
+        /// <summary>Starts the level in the player data.</summary>
+        public void StartSavedLevel()
+        {
+            Player.level = Mathf.Clamp(Player.level, 1, levels.Count);
+            levelIndex = Player.level - 1;
+            StartLevel();
+        }
+
+        // After the last level it starts over from the first one.
+        private void OnLevelCompleted()
+        {
+            Player.level = CurrentLevel % levels.Count + 1;
+            SavePlayer();
+            hud.ShowWin();
+        }
+
+        private void StartLevel()
+        {
+            hud.ShowLevel(levelIndex + 1);
+            board.Load(levels.Get(levelIndex));
+        }
+
+        private void UndoStuckMove()
+        {
+            hud.HideStuck();
+            board.Undo();
+        }
+    }
+}

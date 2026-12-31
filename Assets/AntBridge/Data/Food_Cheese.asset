@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f377abb62a7246b9a182f5d2141da59, type: 3}
+  m_Name: Food_Cheese
+  m_EditorClassIdentifier: Assembly-CSharp::AntBridge.FoodType
+  carrier: {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
+  prefab: {fileID: 2254041208846814290, guid: c87c05270b46a4f2684271db67cf318e, type: 3}
+  halfHeight: 0.2
+  needsTwoSquads: 0
+  gluesBridges: 0

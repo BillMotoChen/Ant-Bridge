@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &4650245958241429064
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004371139
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      propertyPath: m_Name
+      value: Ant_White
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5074457748108723720}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1673816209119729850}
+  m_SourcePrefab: {fileID: 100100000, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+--- !u!1 &5497091802053745433 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+  m_PrefabInstance: {fileID: 4650245958241429064}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &5074457748108723720
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5497091802053745433}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: b1904a64fe66a438f87f087bee4d6452, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1673816209119729850
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5497091802053745433}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d57d3e70f9ff4833b40c0fd5d268162, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AntBridge.Ant
+  animator: {fileID: 5074457748108723720}
+  carrySocket: {fileID: 8870128409994444583}
+--- !u!4 &8870128409994444583 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4292485446580869487, guid: bc3d62fdbc2b043058de8df0662e888c, type: 3}
+  m_PrefabInstance: {fileID: 4650245958241429064}
+  m_PrefabAsset: {fileID: 0}
