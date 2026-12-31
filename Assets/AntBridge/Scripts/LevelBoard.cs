@@ -93,10 +93,13 @@ namespace AntBridge
         private Squad selected;
         private Vector3 markerScale;
         private int deliveredFood, totalFood;
+        private bool isStuck;
 
         /// <summary>Delivered food, total food.</summary>
         public event Action<int, int> FoodDelivered;
         public event Action LevelCompleted;
+        /// <summary>No food can be reached anymore. Delivered food, total food.</summary>
+        public event Action<int, int> Stuck;
         public event Action<bool> UndoAvailableChanged;
 
         private void Awake()
@@ -136,6 +139,7 @@ namespace AntBridge
             queues.Clear();
             bridges.Clear();
             selected = null;
+            isStuck = false;
             rules = state;
             slotUsers = new SquadView[rules.SlotCount];
 
@@ -440,7 +444,7 @@ namespace AntBridge
 
         private void OnTapped(Vector2 screenPoint)
         {
-            if (rules == null || rules.IsWon) return;
+            if (rules == null || rules.IsWon || isStuck) return;
 
             Ray ray = boardCamera.ScreenPointToRay(screenPoint);
             for (int i = 0; i < bridges.Count; i++)
@@ -610,6 +614,25 @@ namespace AntBridge
             }
 
             RefreshMarkers();
+            if (rules.IsWon || rules.CanStillCarry()) return;
+            isStuck = true;
+            StartCoroutine(ReportStuck());
+        }
+
+        // Lets every ant finish first, so the player can see why nothing works anymore.
+        private IEnumerator ReportStuck()
+        {
+            int carriedFood = totalFood - rules.PilesLeft * BoardLayout.SquadSize;
+            while (deliveredFood < carriedFood || IsAnySquadActing()) yield return null;
+            yield return new WaitForSeconds(settings.stuckDelay);
+            Stuck?.Invoke(deliveredFood, totalFood);
+        }
+
+        private bool IsAnySquadActing()
+        {
+            foreach (SquadView squad in squads.Values)
+                if (squad.IsActing) return true;
+            return false;
         }
 
         private void RefreshMarkers()
@@ -634,7 +657,7 @@ namespace AntBridge
             for (int i = 0; i < bridges.Count; i++)
             {
                 bridges[i].Marker.localScale = markerScale * pulse;
-                if (!rules.IsWon && bridges[i].RecallRequested && bridges[i].IsReady && bridges[i].Crossing == 0) Recall(i);
+                if (!rules.IsWon && !isStuck && bridges[i].RecallRequested && bridges[i].IsReady && bridges[i].Crossing == 0) Recall(i);
             }
         }
 

@@ -39,5 +39,7 @@ namespace AntBridge
         [Tooltip("Shown when a tap is not allowed.")]
         public ShakeSettings notAllowed = new(new Vector3(0.18f, 0f, 0f), 0.3f, 12f);
         [Min(0f)] public float winDelay = 0.6f;
+        [Tooltip("Seconds between the last movement and the stuck window.")]
+        [Min(0f)] public float stuckDelay = 0.6f;
     }
 }

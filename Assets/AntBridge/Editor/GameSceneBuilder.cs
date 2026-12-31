@@ -152,7 +152,13 @@ namespace AntBridge.EditorTools
             LevelData fourth = LoadOrCreate<LevelData>("Levels/Level_004", data => SetLevel(data, sweets,
                 new[] { new[] { blue, red, yellow }, new[] { red, yellow, blue, red }, new[] { yellow, red, blue, red } },
                 new[] { new[] { blue, red, blue, red, blue }, new[] { yellow, red, yellow, red, yellow } }));
-            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third, fourth));
+
+            // Two islands, and the first level where the player can get stuck: three squads of one color can fill the slots.
+            LevelData fifth = LoadOrCreate<LevelData>("Levels/Level_005", data => SetLevel(data, null,
+                new[] { new[] { blue, yellow, red }, new[] { yellow, red, yellow, red }, new[] { blue, red, blue, yellow } },
+                new[] { new[] { blue, red, blue }, new[] { blue, red, yellow } },
+                new[] { new[] { red, yellow }, new[] { red, yellow } }));
+            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third, fourth, fifth));
         }
 
         // Lanes: squads front to back. Islands: food lines, piles front to back. A decoration goes on an extra empty island.
@@ -364,7 +370,30 @@ namespace AntBridge.EditorTools
             Picture("Icon", "Icon_Next_White", next.transform, center, new Vector2(0f, 3f), new Vector2(40f, 40f));
             winScreen.gameObject.SetActive(false);
 
+            // Taller than the win window: sad ants on the top edge, progress, a big undo button and a small restart button.
+            RectTransform stuckScreen = Rect("Stuck Screen", canvasObject.transform);
+            Stretch(stuckScreen, 0f, 0f);
+            stuckScreen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            Image stuckPanel = Picture("Stuck Panel", "Panel_Cream", stuckScreen, center, Vector2.zero, new Vector2(326f, 310f));
+            Picture("Ant Left", "Ant_Sad_Yellow", stuckPanel.transform, top, new Vector2(-84f, 50f), new Vector2(100f, 120f));
+            Picture("Ant Right", "Ant_Sad_Red", stuckPanel.transform, top, new Vector2(84f, 50f), new Vector2(100f, 120f));
+            Picture("Ant Middle", "Ant_Sad_Blue", stuckPanel.transform, top, new Vector2(0f, 82f), new Vector2(130f, 156f));
+            TMP_Text stuckLabel = Label("55%", stuckPanel.transform, new Vector2(0f, -72f), new Vector2(200f, 34f), 28f);
+            Image stuckBar = Picture("Progress Back", "Bar_Back", stuckPanel.transform, top, new Vector2(0f, -112f), new Vector2(246f, 18f));
+            stuckBar.pixelsPerUnitMultiplier = 80f / (18f * UiScale);
+            Image stuckFill = Picture("Progress Fill", "Bar_Fill", stuckBar.transform, topLeft, Vector2.zero, Vector2.zero);
+            stuckFill.pixelsPerUnitMultiplier = stuckBar.pixelsPerUnitMultiplier;
+            stuckFill.rectTransform.anchorMin = Vector2.zero;
+            Image stuckUndo = Picture("Stuck Undo Button", "Btn_Orange", stuckPanel.transform, bottom, new Vector2(0f, 94f), new Vector2(206f, 68f));
+            Picture("Icon", "Icon_Undo_White", stuckUndo.transform, center, new Vector2(0f, 3f), new Vector2(46f, 46f));
+            Image stuckRestart = IconButton("Stuck Restart Button", "Icon_Restart", stuckPanel.transform, bottom, new Vector2(0f, 30f), new Vector2(104f, 52f));
+            stuckScreen.gameObject.SetActive(false);
+
             var hud = canvasObject.GetComponent<LevelHud>();
+            Connect(hud, "stuckScreen", stuckScreen.gameObject);
+            Connect(hud, "stuckPanel", stuckPanel.rectTransform);
+            Connect(hud, "stuckLabel", stuckLabel);
+            Connect(hud, "stuckFill", stuckFill.rectTransform);
             Connect(hud, "textTable", GetTextTable());
             Connect(hud, "levelLabel", label);
             Connect(hud, "progressFill", fill.rectTransform);
@@ -380,6 +409,8 @@ namespace AntBridge.EditorTools
             Connect(flow, "restartButton", restart);
             Connect(flow, "undoButton", undo);
             Connect(flow, "nextButton", AddButton(next));
+            Connect(flow, "stuckUndoButton", AddButton(stuckUndo));
+            Connect(flow, "stuckRestartButton", AddButton(stuckRestart));
 
             var board = camera.gameObject.AddComponent<BoardCamera>();
             Connect(board, "playArea", playArea);

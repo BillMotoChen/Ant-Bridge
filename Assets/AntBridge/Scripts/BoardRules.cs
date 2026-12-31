@@ -35,6 +35,7 @@ namespace AntBridge
         private readonly int[] laneFront;
         private readonly Squad[] slots;
         private readonly Squad[] bridges;
+        private readonly List<AntType> colors; // shared by all copies, gives each color a number
         private readonly int[][] lineFront; // [island][line] = index of the front pile that is still there
 
         /// <summary>Food trips started by the last action, in order.</summary>
@@ -49,6 +50,7 @@ namespace AntBridge
         public BoardRules(LevelData level)
         {
             this.level = level;
+            colors = new List<AntType>();
             slots = new Squad[level.SlotCount];
             bridges = new Squad[level.BridgeCount];
             laneFront = new int[level.Lanes.Count];
@@ -73,6 +75,7 @@ namespace AntBridge
         public BoardRules(BoardRules other)
         {
             level = other.level;
+            colors = other.colors;
             lanes = other.lanes; // never changes during a level
             laneFront = (int[])other.laneFront.Clone();
             slots = (Squad[])other.slots.Clone();
@@ -127,6 +130,78 @@ namespace AntBridge
             slots[slot] = bridges[bridge];
             bridges[bridge] = null;
             StartHauls();
+        }
+
+        /// <summary>
+        /// False when no order of moves can bring home any more food, so the player is stuck.
+        /// Until a squad gets food only the ants move around, which leaves few cases to try.
+        /// </summary>
+        public bool CanStillCarry()
+        {
+            var seen = new HashSet<long> { Key() };
+            var open = new Queue<BoardRules>();
+            open.Enqueue(this);
+            while (open.Count > 0)
+            {
+                foreach (BoardRules next in open.Dequeue().NextStates())
+                {
+                    if (next.PilesLeft < PilesLeft) return true;
+                    if (seen.Add(next.Key())) open.Enqueue(next);
+                }
+            }
+
+            return false;
+        }
+
+        private IEnumerable<BoardRules> NextStates()
+        {
+            int free = System.Array.IndexOf(slots, null); // it does not matter which free slot is used
+            for (int lane = 0; free >= 0 && lane < lanes.Length; lane++)
+            {
+                if (!CanDispatch(lane, free)) continue;
+                var next = new BoardRules(this);
+                next.Dispatch(lane, free);
+                yield return next;
+            }
+
+            for (int bridge = 0; bridge < bridges.Length; bridge++)
+            {
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    if (!CanBuild(slot, bridge)) continue;
+                    var next = new BoardRules(this);
+                    next.Build(slot, bridge);
+                    yield return next;
+                }
+
+                if (free < 0 || !CanRecall(bridge, free)) continue;
+                var recalled = new BoardRules(this);
+                recalled.Recall(bridge, free);
+                yield return recalled;
+            }
+        }
+
+        // One number for everything except the food: how far each lane is, and the colors in slots and bridges.
+        private long Key()
+        {
+            long key = 0;
+            foreach (int front in laneFront) key = key * 64 + front;
+            foreach (Squad squad in slots) key = key * 8 + ColorNumber(squad);
+            foreach (Squad squad in bridges) key = key * 8 + ColorNumber(squad);
+            return key;
+        }
+
+        private int ColorNumber(Squad squad)
+        {
+            if (squad == null) return 0;
+            int index = colors.IndexOf(squad.Type);
+            if (index < 0)
+            {
+                index = colors.Count;
+                colors.Add(squad.Type);
+            }
+
+            return index + 1;
         }
 
         // Every waiting squad that can reach food of its own color goes to get it. Taking a pile
