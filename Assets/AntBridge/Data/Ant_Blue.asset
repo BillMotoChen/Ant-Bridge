@@ -13,5 +13,3 @@ MonoBehaviour:
   m_Name: Ant_Blue
   m_EditorClassIdentifier: Assembly-CSharp::AntBridge.AntType
   antPrefab: {fileID: 3797776720020580667, guid: dd87c92e4eabc4fd581567cb6ad7bfc1, type: 3}
-  foodPrefab: {fileID: 819500968327842373, guid: 1642f3c14ddce4b9d8dc96dcb691f566, type: 3}
-  foodHalfHeight: 0.31

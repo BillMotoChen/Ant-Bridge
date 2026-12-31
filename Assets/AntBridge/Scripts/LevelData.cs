@@ -20,7 +20,7 @@ namespace AntBridge
         {
             [Tooltip("Piles of 6 food. The first one is at the front and blocks the ones behind it. " +
                      "Two fit on the island; with more, a new pile grows each time the front one is taken.")]
-            public List<AntType> piles = new();
+            public List<FoodType> piles = new();
         }
 
         [Serializable]

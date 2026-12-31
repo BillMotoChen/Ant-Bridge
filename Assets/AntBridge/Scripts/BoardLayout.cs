@@ -31,6 +31,8 @@ namespace AntBridge
 
         private static float ColumnX(int column) => (column - 1) * ColumnWidth;
 
+        public const float HugeFoodSide = 1.35f; // ants walk around a huge food at this distance
+
         // Six things in two rows of three. 0-2 is the front row (closer to the camera).
         private static Vector3 InGroup(int index, float width, float depth) =>
             new((index % 3 - 1) * width, 0f, index < 3 ? -depth : depth);
@@ -52,12 +54,28 @@ namespace AntBridge
         /// <summary>How far down (z) the board can be seen, for squads that walk in from outside.</summary>
         public static float BottomEdge(Ray bottomRay) => OnPlane(bottomRay, TrayFloor).z;
 
-        public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food)
+        /// <summary>One of the six foods of a pile.</summary>
+        public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food) =>
+            Island(island) + InGroup(food, 0.8f, 0.38f) + new Vector3(FoodLineX(line, lineCount), GrassHeight,
+                pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f)));
+
+        /// <summary>Where a huge food stands: near the front, so its top stays below the level title.</summary>
+        public static Vector3 HugeFood(int island, int line, int lineCount) =>
+            Island(island) + new Vector3(FoodLineX(line, lineCount), GrassHeight, -0.4f);
+
+        /// <summary>Where an ant of two squads (0-11) waits around a huge food, seen from its middle.</summary>
+        public static Vector3 AroundHugeFood(int ant)
         {
-            float x = FoodLineX(line, lineCount);
-            float z = pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f));
-            return Island(island) + new Vector3(x, GrassHeight, z) + InGroup(food, 0.8f, 0.38f);
+            float angle = (ant + 0.5f) / (2 * SquadSize) * 2f * Mathf.PI;
+            return new Vector3(Mathf.Sin(angle) * HugeFoodSide, 0f, -Mathf.Cos(angle) * 1.2f);
         }
+
+        /// <summary>Where the same ant walks under the huge food: three next to each other, four rows, narrow enough for a bridge.</summary>
+        public static Vector3 UnderHugeFood(int ant) => new((ant % 3 - 1) * 0.62f, 0f, (ant / 3 - 1.5f) * 0.66f);
+
+        /// <summary>Sign that shows how many squads a huge food needs, and the little ant next to it.</summary>
+        public static Vector3 NeededBadge(Vector3 hugeFood) => hugeFood + new Vector3(0.4f, 0.2f, -1.2f);
+        public static Vector3 NeededAnt(Vector3 hugeFood) => hugeFood + new Vector3(-0.42f, 0f, -1.2f);
 
         /// <summary>Little food that shows what grows next, behind the food line.</summary>
         public static Vector3 NextFood(int island, int line, int lineCount) =>
@@ -84,6 +102,9 @@ namespace AntBridge
 
         public static Vector3 BridgeMarker(int bridge) => new(0f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
         public static Vector3 RecallMarker(int bridge) => new(1.45f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
+
+        /// <summary>Where the honey of a glued bridge lies.</summary>
+        public static Vector3 Honey(int bridge) => new(0f, 0f, NearEdge(bridge));
 
         /// <summary>Adds the way from the shore over the bridges, ending on the far side of the last one.</summary>
         public static void AddWayOut(List<Vector3> path, int bridgeCount)
@@ -125,6 +146,14 @@ namespace AntBridge
             if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, spot.z - 0.3f));
             if (ant >= 2) path.Add(new Vector3(spot.x, BridgeTop, NearEdge(bridge) - 0.6f));
             path.Add(new Vector3(spot.x, LandHeight(bridge), NearEdge(bridge) - 1.5f));
+        }
+
+        /// <summary>The same way back for ants that walk as one block in the middle of the bridge.</summary>
+        public static void AddWayBack(List<Vector3> path, int bridgeCount, Vector3 placeInBlock)
+        {
+            int first = path.Count;
+            AddWayBack(path, bridgeCount);
+            for (int i = first; i < path.Count; i++) path[i] += placeInBlock + Vector3.left * WalkSide;
         }
 
         public static void AddWayHome(List<Vector3> path)

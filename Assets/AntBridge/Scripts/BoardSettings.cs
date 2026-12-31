@@ -29,6 +29,16 @@ namespace AntBridge
         [Tooltip("The little food that shows what grows next.")]
         [Min(0.1f)] public float nextFoodScale = 0.75f;
 
+        [Header("Huge food")]
+        [Tooltip("The food rises while the ants step under it.")]
+        public TweenSettings lift = new(0.45f, Ease.OutBack);
+        [Tooltip("Height of the bottom of the food above the ground while it is carried.")]
+        [Min(0f)] public float liftHeight = 1.1f;
+
+        [Header("Honey")]
+        [Tooltip("The honey that spreads over a bridge.")]
+        public TweenSettings honeySpread = new(0.5f, Ease.OutBack);
+
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]
         [Min(0f)] public float selectedHop = 0.25f;

@@ -27,12 +27,12 @@ namespace AntBridge
         private Transform food;
         private Vector3 ground;
         private int nextPoint, animationState;
+        private bool isCarrying;
         private float delay, yaw, targetYaw, lean, targetLean, scale, targetScale, hopTime;
 
         public bool IsWalking => nextPoint < points.Count;
         public bool IsSelected { get; set; }
         public bool IsGone => scale <= 0f;
-        public GameObject Food => food != null ? food.gameObject : null;
 
         /// <summary>Call after taking the ant from the pool.</summary>
         public void Setup(BoardSettings boardSettings, Vector3 position, float size)
@@ -43,6 +43,7 @@ namespace AntBridge
             nextPoint = 0;
             delay = hopTime = 0f;
             food = null;
+            isCarrying = false;
             IsSelected = false;
             yaw = targetYaw = 180f;
             lean = targetLean = StandLean;
@@ -82,6 +83,13 @@ namespace AntBridge
             food = item;
             food.SetParent(carrySocket, true);
             Tween.LocalPosition(food, new TweenSettings<Vector3>(Vector3.zero, settings.pickUp));
+            RaiseArms();
+        }
+
+        /// <summary>Carries something that several ants hold together, so it is not attached to this ant.</summary>
+        public void RaiseArms()
+        {
+            isCarrying = true;
             Play(CarryWalk);
         }
 
@@ -107,7 +115,7 @@ namespace AntBridge
 
             targetLean = StandLean;
             targetScale = settings.standScale;
-            Play(food != null ? CarryWalk : Walking);
+            Play(isCarrying ? CarryWalk : Walking);
 
             float distance = settings.walkSpeed * time;
             while (distance > 0f && IsWalking)
@@ -129,7 +137,7 @@ namespace AntBridge
 
             if (IsWalking) return;
             targetYaw = 180f;
-            if (food == null) Play(Idle);
+            if (!isCarrying) Play(Idle);
         }
 
         private void ApplyPose()

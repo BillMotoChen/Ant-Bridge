@@ -115,69 +115,73 @@ namespace AntBridge.EditorTools
             Connect(board, "island", ModelPrefab("Env_Island_Grass", "Island"));
             Connect(board, "bridgeMarker", MarkerPrefab("Marker_BridgeSite", "Bridge Marker", 0.62f));
             Connect(board, "recallMarker", MarkerPrefab("Marker_BridgeRecall", "Recall Marker", 0.62f));
+            Connect(board, "lockMarker", MarkerPrefab("Marker_BridgeLock", "Lock Marker", 0.62f));
+            Connect(board, "honey", ModelPrefab("Prop_Honey_Goo", "Honey"));
             Connect(board, "queueBadge", QueueBadgePrefab());
             return board;
         }
 
         private static LevelList GetLevels()
         {
-            AntType blue = GetAntType("Blue", "Food_Blueberry", 0.31f);
-            AntType red = GetAntType("Red", "Food_Strawberry", 0.42f);
-            AntType yellow = GetAntType("Yellow", "Food_Cheese", 0.2f);
+            AntType blue = GetAntType("Blue"), red = GetAntType("Red"), yellow = GetAntType("Yellow"), white = GetAntType("White");
+            FoodType blueberry = GetFoodType("Blueberry", blue, 0.31f);
+            FoodType strawberry = GetFoodType("Strawberry", red, 0.42f);
+            FoodType cheese = GetFoodType("Cheese", yellow, 0.2f);
+            FoodType sugar = GetFoodType("Sugar", white, 0.27f);
+            FoodType bigStrawberry = GetFoodType("BigStrawberry", red, 1.08f, "needsTwoSquads");
+            FoodType honey = GetFoodType("HoneyJar", yellow, 0.3f, "gluesBridges");
             GameObject sweets = SweetsPrefab();
 
-            LevelData first = LoadOrCreate<LevelData>("Levels/Level_001", data =>
+            // One letter for each squad or pile, first one in front.
+            AntType Squad(char c) => c switch { 'R' => red, 'B' => blue, 'Y' => yellow, _ => white };
+            FoodType Food(char c) => c switch
             {
-                SetLines(data.FindProperty("lanes"), "squads", new[] { blue, red }, new[] { yellow }, new AntType[0]);
-                SerializedProperty islands = data.FindProperty("islands");
-                islands.arraySize = 2;
-                SetLines(islands.GetArrayElementAtIndex(0).FindPropertyRelative("foodLines"), "piles", new[] { blue }, new[] { red });
-                islands.GetArrayElementAtIndex(0).FindPropertyRelative("decoration").objectReferenceValue = null;
-                islands.GetArrayElementAtIndex(1).FindPropertyRelative("foodLines").arraySize = 0;
-                islands.GetArrayElementAtIndex(1).FindPropertyRelative("decoration").objectReferenceValue = sweets;
-                SetTutorial(data.FindProperty("tutorial"), blue, yellow);
-            });
-            // One island. The first level where a squad walks in from outside the screen.
-            LevelData second = LoadOrCreate<LevelData>("Levels/Level_002", data => SetLevel(data, sweets,
-                new[] { new[] { blue, yellow, red }, new[] { blue, yellow }, new AntType[0] },
-                new[] { new[] { red, blue }, new[] { blue, yellow } }));
+                'R' => strawberry, 'B' => blueberry, 'Y' => cheese, 'W' => sugar, 'S' => bigStrawberry, _ => honey
+            };
 
-            // Two islands with food, so two bridges are needed.
-            LevelData third = LoadOrCreate<LevelData>("Levels/Level_003", data => SetLevel(data, null,
-                new[] { new[] { blue, yellow, red, blue }, new[] { yellow, blue, yellow }, new[] { red, yellow, blue } },
-                new[] { new[] { yellow, blue }, new[] { yellow, blue } },
-                new[] { new[] { blue, red }, new[] { yellow, red } }));
+            // Lanes "BYR BY -" from left to right, - is an empty one. Islands "RB BY / BR YR" from near to far, with their food lines.
+            LevelData Level(int number, string lanes, string islands, GameObject decoration = null) =>
+                LoadOrCreate<LevelData>("Levels/Level_" + number.ToString("000"), data =>
+                {
+                    SetLines(data.FindProperty("lanes"), "squads", lanes, Squad);
+                    string[] foodIslands = islands.Split(" / ");
+                    SerializedProperty list = data.FindProperty("islands");
+                    list.arraySize = foodIslands.Length + (decoration != null ? 1 : 0); // the decoration gets an island of its own
+                    for (int i = 0; i < list.arraySize; i++)
+                    {
+                        bool hasFood = i < foodIslands.Length;
+                        SerializedProperty island = list.GetArrayElementAtIndex(i);
+                        SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : "", Food);
+                        island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
+                    }
 
-            // One island. The first level where food grows back after it is carried away.
-            LevelData fourth = LoadOrCreate<LevelData>("Levels/Level_004", data => SetLevel(data, sweets,
-                new[] { new[] { blue, red, yellow }, new[] { red, yellow, blue, red }, new[] { yellow, red, blue, red } },
-                new[] { new[] { blue, red, blue, red, blue }, new[] { yellow, red, yellow, red, yellow } }));
+                    if (number == 1) SetTutorial(data.FindProperty("tutorial"), blue, yellow);
+                });
 
-            // Two islands, and the first level where the player can get stuck: three squads of one color can fill the slots.
-            LevelData fifth = LoadOrCreate<LevelData>("Levels/Level_005", data => SetLevel(data, null,
-                new[] { new[] { blue, yellow, red }, new[] { yellow, red, yellow, red }, new[] { blue, red, blue, yellow } },
-                new[] { new[] { blue, red, blue }, new[] { blue, red, yellow } },
-                new[] { new[] { red, yellow }, new[] { red, yellow } }));
-            return LoadOrCreate<LevelList>("LevelList", data => SetReferences(data.FindProperty("levels"), first, second, third, fourth, fifth));
-        }
-
-        // Lanes: squads front to back. Islands: food lines, piles front to back. A decoration goes on an extra empty island.
-        private static void SetLevel(SerializedObject level, GameObject decoration, AntType[][] lanes, params AntType[][][] foodIslands)
-        {
-            SetLines(level.FindProperty("lanes"), "squads", lanes);
-            SerializedProperty islands = level.FindProperty("islands");
-            islands.arraySize = foodIslands.Length + (decoration != null ? 1 : 0);
-            for (int i = 0; i < islands.arraySize; i++)
+            var levels = new Object[]
             {
-                bool hasFood = i < foodIslands.Length;
-                SerializedProperty island = islands.GetArrayElementAtIndex(i);
-                SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : new AntType[0][]);
-                island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
-            }
+                Level(1, "BR Y -", "B R", sweets),
+                Level(2, "BYR BY -", "RB BY", sweets),                 // first squad that walks in from outside
+                Level(3, "BYRB YBY RYB", "YB YB / BR YR"),             // two bridges
+                Level(4, "BRY RYBR YRBR", "BRBRB YRYRY", sweets),      // first food that grows back
+                Level(5, "BYR YRYR BRBY", "BRB BRY / RY RY"),          // first level where the player can get stuck
+                Level(6, "YWB RBWR YWBR", "RYR BY / WR BWB"),          // white ants
+                Level(7, "RYBW RBWB YBYRW", "YRY YBW / RWB RBW"),
+                Level(8, "BRW RYR BRW", "BYR BRW / S"),                // huge strawberry, two red squads carry it
+                Level(9, "YRBW RBRW BRYRW", "YBW RWB / RB S YR"),
+                Level(10, "BRBW WYWR YRBW", "RHW WBR / BR BH")         // honey, bridges stick
+            };
+
+            LevelList levelList = LoadOrCreate<LevelList>("LevelList", null);
+            var listData = new SerializedObject(levelList);
+            SerializedProperty entries = listData.FindProperty("levels");
+            if (entries.arraySize < levels.Length) SetReferences(entries, levels);
+            listData.ApplyModifiedPropertiesWithoutUndo();
+            return levelList;
         }
 
         // Send blue, make it a bridge, let red carry, then swap the bridge so blue can carry too.
-        public static void SetTutorial(SerializedProperty steps, AntType blue, AntType yellow)
+        private static void SetTutorial(SerializedProperty steps, AntType blue, AntType yellow)
         {
             var taps = new (LevelData.TapTarget target, int index, AntType squad)[]
             {
@@ -198,23 +202,39 @@ namespace AntBridge.EditorTools
             }
         }
 
-        private static AntType GetAntType(string color, string food, float foodHalfHeight)
+        private static AntType GetAntType(string color)
         {
             Ant ant = AntPrefab(color);
-            GameObject foodPrefab = food == null ? null : ModelPrefab(food, food, -6f);
-            return LoadOrCreate<AntType>("Ant_" + color, data =>
+            return LoadOrCreate<AntType>("Ant_" + color, data => data.FindProperty("antPrefab").objectReferenceValue = ant);
+        }
+
+        private static FoodType GetFoodType(string name, AntType carrier, float halfHeight, string special = null)
+        {
+            string model = "Food_" + name;
+            GameObject prefab = ModelPrefab(model, model, special switch
             {
-                data.FindProperty("antPrefab").objectReferenceValue = ant;
-                data.FindProperty("foodPrefab").objectReferenceValue = foodPrefab;
-                data.FindProperty("foodHalfHeight").floatValue = foodHalfHeight;
+                "needsTwoSquads" => 0f, // already leans back
+                "gluesBridges" => -25f, // shows the front of the jar, not only its lid
+                _ => -6f
+            });
+            return LoadOrCreate<FoodType>(model, data =>
+            {
+                data.FindProperty("carrier").objectReferenceValue = carrier;
+                data.FindProperty("prefab").objectReferenceValue = prefab;
+                data.FindProperty("halfHeight").floatValue = halfHeight;
+                if (special != null) data.FindProperty(special).boolValue = true;
             });
         }
 
-        private static void SetLines(SerializedProperty lines, string listName, params AntType[][] content)
+        private static void SetLines(SerializedProperty lines, string listName, string content, System.Func<char, Object> find)
         {
-            lines.arraySize = content.Length;
-            for (int i = 0; i < content.Length; i++)
-                SetReferences(lines.GetArrayElementAtIndex(i).FindPropertyRelative(listName), content[i]);
+            string[] parts = content.Length == 0 ? new string[0] : content.Split(' ');
+            lines.arraySize = parts.Length;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string line = parts[i] == "-" ? "" : parts[i];
+                SetReferences(lines.GetArrayElementAtIndex(i).FindPropertyRelative(listName), System.Array.ConvertAll(line.ToCharArray(), c => find(c)));
+            }
         }
 
         private static void SetReferences(SerializedProperty list, params Object[] content)
