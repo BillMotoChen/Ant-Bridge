@@ -17,6 +17,75 @@ MonoBehaviour:
   turnSpeed: 720
   standScale: 0.78
   bridgeScale: 0.98
+  nextAntScale: 0.55
+  foodMove:
+    duration: 0.35
+    ease: 7
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  foodGrow:
+    duration: 0.4
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  foodGrowInterval: 0.05
+  nextFoodScale: 0.75
+  lift:
+    duration: 0.45
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  liftHeight: 1.1
+  honeySpread:
+    duration: 0.5
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  helpSign: {fileID: 1920268073614849523, guid: 11a1dcd1a93574fff8c6987928610432, type: 3}
   selectedHop: 0.25
   pickUp:
     duration: 0.18
@@ -75,3 +144,4 @@ MonoBehaviour:
     _useFixedUpdate: 0
     _updateType: 0
   winDelay: 0.6
+  stuckDelay: 0.6

@@ -13,6 +13,7 @@ namespace AntBridge
         Deliver,
         Honey,
         Win,
-        Stuck
+        Stuck,
+        Rescue
     }
 }

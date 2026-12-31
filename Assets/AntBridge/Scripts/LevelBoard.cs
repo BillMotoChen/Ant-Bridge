@@ -94,6 +94,7 @@ namespace AntBridge
         private readonly List<Transform> slotTrays = new();
         private readonly List<BridgeView> bridges = new();
         private readonly List<LaneQueue> queues = new();
+        private readonly Dictionary<Squad, GameObject> helpSigns = new(); // one for each squad that is still lost
         private readonly List<Vector3> path = new();
         private SquadView[] slotUsers = Array.Empty<SquadView>(); // squads still standing in a slot
         private readonly Stack<BoardRules> history = new(); // states before each move
@@ -149,6 +150,7 @@ namespace AntBridge
             slotTrays.Clear();
             queues.Clear();
             bridges.Clear();
+            helpSigns.Clear();
             selected = null;
             isStuck = false;
             rules = state;
@@ -266,6 +268,7 @@ namespace AntBridge
             Vector3 center = BoardLayout.Island(index);
             Spawn(island, center);
             if (data.decoration != null) Spawn(data.decoration, center);
+            if (rules.LostSquad(index) != null) SpawnLostSquad(rules.LostSquad(index), index);
 
             for (int line = 0; line < data.foodLines.Count; line++)
             {
@@ -300,6 +303,18 @@ namespace AntBridge
                     SpawnPile(index, line, taken + place, place);
                 RefreshRefill(refill);
             }
+        }
+
+        private void SpawnLostSquad(Squad squad, int islandIndex)
+        {
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++)
+            {
+                view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InLostSquad(islandIndex, i), settings.standScale);
+                view.Ants[i].CallForHelp();
+            }
+
+            helpSigns.Add(squad, Spawn(settings.helpSign, BoardLayout.HelpSign(islandIndex)).gameObject);
         }
 
         private PileView SpawnPile(int islandIndex, int line, int pile, int place)
@@ -656,6 +671,15 @@ namespace AntBridge
 
         private void ShowResult()
         {
+            // Rescues come first: a rescued squad may already have been sent to its food.
+            foreach (Rescue rescue in rules.Rescues)
+            {
+                ReserveBridges(rescue.Island + 1);
+                SquadView squad = squads[rescue.Squad];
+                slotUsers[rescue.Slot] = squad;
+                Act(squad, WalkFromIsland(squad, rescue));
+            }
+
             foreach (Haul haul in rules.Hauls)
             {
                 if (selected != null && (haul.Squad == selected || haul.Helper == selected)) Select(null);
@@ -830,6 +854,27 @@ namespace AntBridge
             for (int i = 0; i < squad.Ants.Length; i++) FinishCrossing(bridge);
             bridges[bridge].IsClear = true;
             yield return WalkToSlot(squad, slot);
+        }
+
+        // A lost squad leaves its island as soon as the bridges are ready.
+        private IEnumerator WalkFromIsland(SquadView squad, Rescue rescue)
+        {
+            int bridgeCount = rescue.Island + 1;
+            yield return WaitForBridges(bridgeCount);
+
+            SoundMade?.Invoke(SoundId.Rescue);
+            pool.Release(helpSigns[rescue.Squad]);
+            helpSigns.Remove(rescue.Squad);
+            for (int i = 0; i < squad.Ants.Length; i++)
+            {
+                path.Clear();
+                BoardLayout.AddWayBack(path, bridgeCount);
+                squad.Ants[i].Walk(path, i * settings.antInterval);
+            }
+
+            yield return WaitForArrival(squad);
+            for (int i = 0; i < squad.Ants.Length; i++) FinishCrossing(bridgeCount);
+            yield return WalkToSlot(squad, rescue.Slot);
         }
 
         private IEnumerator CarryHome(SquadView squad, Haul haul)

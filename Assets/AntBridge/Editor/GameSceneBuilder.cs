@@ -61,6 +61,19 @@ namespace AntBridge.EditorTools
             Debug.Log("[Ant Bridge] Game scene saved to " + ScenePath);
         }
 
+        /// <summary>Adds levels and other data files that are still missing, without touching the scenes. Existing files stay as they are.</summary>
+        [MenuItem("Ant Bridge/Add Missing Data")]
+        public static void AddMissingData()
+        {
+            Directory.CreateDirectory(Prefabs);
+            Directory.CreateDirectory(Data + "Levels");
+            GetBoardSettings();
+            GetSounds();
+            GetLevels();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Ant Bridge] Data files are up to date.");
+        }
+
         // The camera is far away with a narrow view, so the default 50 m shadow distance would hide every shadow.
         internal static void SetUpShadows()
         {
@@ -112,7 +125,7 @@ namespace AntBridge.EditorTools
             Directory.CreateDirectory(Data + "Levels");
 
             var board = new GameObject("Level Board").AddComponent<LevelBoard>();
-            Connect(board, "settings", LoadOrCreate<BoardSettings>("BoardSettings", null));
+            Connect(board, "settings", GetBoardSettings());
             Connect(board, "boardCamera", camera);
             Connect(board, "house", house);
             Connect(board, "slotTray", ModelPrefab("Env_Tray_Slot", "Slot Tray"));
@@ -124,6 +137,13 @@ namespace AntBridge.EditorTools
             Connect(board, "honey", ModelPrefab("Prop_Honey_Goo", "Honey"));
             Connect(board, "queueBadge", QueueBadgePrefab());
             return board;
+        }
+
+        private static BoardSettings GetBoardSettings()
+        {
+            var settings = LoadOrCreate<BoardSettings>("BoardSettings", null);
+            if (settings.helpSign == null) Connect(settings, "helpSign", HelpSignPrefab());
+            return settings;
         }
 
         internal static LevelList GetLevels()
@@ -145,7 +165,8 @@ namespace AntBridge.EditorTools
             };
 
             // Lanes "BYR BY -" from left to right, - is an empty one. Islands "RB BY / BR YR" from near to far, with their food lines.
-            LevelData Level(int number, string lanes, string islands, GameObject decoration = null) =>
+            // Lost squads "-R": one letter for each island, - is none.
+            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "") =>
                 LoadOrCreate<LevelData>("Levels/Level_" + number.ToString("000"), data =>
                 {
                     SetLines(data.FindProperty("lanes"), "squads", lanes, Squad);
@@ -158,6 +179,7 @@ namespace AntBridge.EditorTools
                         SerializedProperty island = list.GetArrayElementAtIndex(i);
                         SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : "", Food);
                         island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
+                        island.FindPropertyRelative("lostSquad").objectReferenceValue = i < lost.Length && lost[i] != '-' ? Squad(lost[i]) : null;
                     }
 
                     if (number == 1) SetTutorial(data.FindProperty("tutorial"), blue, yellow);
@@ -174,7 +196,12 @@ namespace AntBridge.EditorTools
                 Level(7, "RYBW RBWB YBYRW", "YRY YBW / RWB RBW"),
                 Level(8, "BRW RYR BRW", "BYR BRW / S"),                // huge strawberry, two red squads carry it
                 Level(9, "YRBW RBRW BRYRW", "YBW RWB / RB S YR"),
-                Level(10, "BRBW WYWR YRBW", "RHW WBR / BR BH")         // honey, bridges stick
+                Level(10, "BRBW WYWR YRBW", "RHW WBR / BR BH"),        // honey, bridges stick
+                Level(11, "RWBR YBWYW WYRBW", "WRWH WBR / BR YBH"),    // honey on both islands
+                Level(12, "BW WYR YWB", "BR BY / YW RW", lost: "-R"),  // lost squad
+                Level(13, "BYB RWR BYWB", "RBR BRY / YWY BW", lost: "YR"),
+                Level(14, "RWRY RBYW BRYB", "BWRY BRB / S YRW", lost: "-R"), // the lost squad is needed for the huge strawberry
+                Level(15, "RYRB YBRB BWYRW", "BWBH RBH / RWR WRY", lost: "-W")
             };
 
             LevelList levelList = LoadOrCreate<LevelList>("LevelList", null);
@@ -272,6 +299,19 @@ namespace AntBridge.EditorTools
             marker.transform.localScale = Vector3.one * scale;
             marker.GetComponent<SpriteRenderer>().sprite = Sprite(sprite);
             return SavePrefab(marker, name);
+        }
+
+        // A flag behind the squad and a speech bubble in front of it, where neither the level title nor a bridge marker is in the way.
+        private static GameObject HelpSignPrefab()
+        {
+            Transform sign = new GameObject("Help Sign").transform;
+            Model("Prop_HelpFlag", sign, new Vector3(-1.25f, 0f, 0.9f), -6f, 180f, 0.8f);
+            var bubble = new GameObject("Bubble", typeof(SpriteRenderer)).transform;
+            bubble.SetParent(sign, false);
+            bubble.SetPositionAndRotation(new Vector3(0f, 0.35f, -0.95f), Quaternion.Euler(56f, 0f, 0f));
+            bubble.localScale = Vector3.one * 0.36f;
+            bubble.GetComponent<SpriteRenderer>().sprite = Sprite("Marker_Help");
+            return SavePrefab(sign.gameObject, "Help Sign");
         }
 
         private static QueueBadge QueueBadgePrefab()
@@ -542,25 +582,27 @@ namespace AntBridge.EditorTools
 
         // ---------- Sound ----------
 
-        internal static void AddAudio()
+        internal static void AddAudio() => Connect(new GameObject("Game Audio").AddComponent<GameAudio>(), "sounds", GetSounds());
+
+        private static SoundList GetSounds()
         {
-            SoundList sounds = LoadOrCreate<SoundList>("SoundList", data =>
+            SoundList sounds = LoadOrCreate<SoundList>("SoundList", data => data.FindProperty("music").objectReferenceValue = Clip("Bgm_Placeholder"));
+            var soundData = new SerializedObject(sounds);
+            SerializedProperty list = soundData.FindProperty("sounds");
+            string[] names = System.Enum.GetNames(typeof(SoundId));
+            for (int i = list.arraySize; i < names.Length; i++) // only the sounds that are not in the list yet
             {
-                data.FindProperty("music").objectReferenceValue = Clip("Bgm_Placeholder");
-                string[] names = System.Enum.GetNames(typeof(SoundId));
-                SerializedProperty list = data.FindProperty("sounds");
-                list.arraySize = names.Length;
-                for (int i = 0; i < names.Length; i++)
-                {
-                    SerializedProperty sound = list.GetArrayElementAtIndex(i);
-                    sound.FindPropertyRelative("id").enumValueIndex = i;
-                    sound.FindPropertyRelative("clip").objectReferenceValue = Clip("Sfx_" + names[i]);
-                    sound.FindPropertyRelative("volume").floatValue = 0.8f;
-                    sound.FindPropertyRelative("pitchChange").floatValue = i is (int)SoundId.Win or (int)SoundId.Stuck ? 0f : 0.05f;
-                    sound.FindPropertyRelative("minInterval").floatValue = 0.05f;
-                }
-            });
-            Connect(new GameObject("Game Audio").AddComponent<GameAudio>(), "sounds", sounds);
+                list.arraySize++;
+                SerializedProperty sound = list.GetArrayElementAtIndex(i);
+                sound.FindPropertyRelative("id").enumValueIndex = i;
+                sound.FindPropertyRelative("clip").objectReferenceValue = Clip("Sfx_" + names[i]);
+                sound.FindPropertyRelative("volume").floatValue = 0.8f;
+                sound.FindPropertyRelative("pitchChange").floatValue = i is (int)SoundId.Win or (int)SoundId.Stuck or (int)SoundId.Rescue ? 0f : 0.05f;
+                sound.FindPropertyRelative("minInterval").floatValue = 0.05f;
+            }
+
+            soundData.ApplyModifiedPropertiesWithoutUndo();
+            return sounds;
         }
 
         private static AudioClip Clip(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "Art/Audio/" + name + ".wav");

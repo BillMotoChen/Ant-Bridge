@@ -25,6 +25,20 @@ namespace AntBridge
         }
     }
 
+    /// <summary>A lost squad was reached by bridges and walks to a slot on the shore.</summary>
+    public readonly struct Rescue
+    {
+        public readonly Squad Squad;
+        public readonly int Island, Slot;
+
+        public Rescue(Squad squad, int island, int slot)
+        {
+            Squad = squad;
+            Island = island;
+            Slot = slot;
+        }
+    }
+
     /// <summary>
     /// The rules of the puzzle, with no graphics. Results are decided at once; LevelBoard then shows them.
     /// Island 0 is the first island. Bridge i connects island i to the land before it.
@@ -37,11 +51,15 @@ namespace AntBridge
         private readonly Squad[] slots;
         private readonly Squad[] bridges;
         private readonly bool[] glued; // honey was carried over this bridge
+        private readonly Squad[] lost; // the lost squad on each island, null when there is none or it was rescued
         private readonly List<AntType> colors; // shared by all copies, gives each color a number
         private readonly int[][] lineFront; // [island][line] = index of the front pile that is still there
 
         /// <summary>Food trips started by the last action, in order.</summary>
         public readonly List<Haul> Hauls = new();
+
+        /// <summary>Lost squads that joined a slot during the last action.</summary>
+        public readonly List<Rescue> Rescues = new();
 
         /// <summary>How many squads are still needed to bring everything home. Huge food counts twice.</summary>
         public int TripsLeft { get; private set; }
@@ -66,9 +84,11 @@ namespace AntBridge
                 for (int j = 0; j < squads.Count; j++) lanes[i][j] = new Squad(squads[j]);
             }
 
+            lost = new Squad[level.Islands.Count];
             lineFront = new int[level.Islands.Count][];
             for (int i = 0; i < lineFront.Length; i++)
             {
+                if (level.Islands[i].lostSquad != null) lost[i] = new Squad(level.Islands[i].lostSquad);
                 List<LevelData.FoodLine> lines = level.Islands[i].foodLines;
                 lineFront[i] = new int[lines.Count];
                 foreach (LevelData.FoodLine line in lines)
@@ -86,6 +106,7 @@ namespace AntBridge
             slots = (Squad[])other.slots.Clone();
             bridges = (Squad[])other.bridges.Clone();
             glued = (bool[])other.glued.Clone();
+            lost = (Squad[])other.lost.Clone();
             lineFront = new int[other.lineFront.Length][];
             for (int i = 0; i < lineFront.Length; i++) lineFront[i] = (int[])other.lineFront[i].Clone();
             TripsLeft = other.TripsLeft;
@@ -94,6 +115,7 @@ namespace AntBridge
         public Squad SquadInSlot(int slot) => slots[slot];
         public Squad SquadInBridge(int bridge) => bridges[bridge];
         public bool IsGlued(int bridge) => glued[bridge];
+        public Squad LostSquad(int island) => lost[island];
         public bool IsPileTaken(int island, int line, int pile) => pile < lineFront[island][line];
         public int SquadsInLane(int lane) => lanes[lane].Length - laneFront[lane];
 
@@ -195,7 +217,7 @@ namespace AntBridge
             return false;
         }
 
-        // One number for everything except the food: how far each lane is, and the colors in slots and bridges.
+        // One number for everything except the food: how far each lane is, the colors in slots and bridges, and who is still lost.
         private long Key()
         {
             long key = 0;
@@ -206,6 +228,7 @@ namespace AntBridge
             foreach (Squad squad in slots) slotColors += 1L << (2 * ColorNumber(squad));
             key = key * (1L << 18) + slotColors;
             foreach (Squad squad in bridges) key = key * 8 + ColorNumber(squad);
+            foreach (Squad squad in lost) key = key * 2 + (squad != null ? 1 : 0);
             return key;
         }
 
@@ -223,10 +246,11 @@ namespace AntBridge
         }
 
         // Every waiting squad that can reach food of its own color goes to get it. Taking a pile
-        // can free the one behind it, so keep looking until nobody moves.
+        // can free the one behind it, so keep looking until nobody moves. Lost squads take the slots that are left.
         private void StartHauls()
         {
             Hauls.Clear();
+            Rescues.Clear();
             bool moved = true;
             while (moved)
             {
@@ -235,7 +259,25 @@ namespace AntBridge
                 {
                     if (slots[slot] != null && TryTakePile(slot)) moved = true;
                 }
+
+                if (!moved) moved = TryRescue();
             }
+        }
+
+        private bool TryRescue()
+        {
+            int free = System.Array.IndexOf(slots, null);
+            int reachable = ReachableIslands;
+            for (int island = 0; free >= 0 && island < reachable; island++)
+            {
+                if (lost[island] == null) continue;
+                Rescues.Add(new Rescue(lost[island], island, free));
+                slots[free] = lost[island];
+                lost[island] = null;
+                return true;
+            }
+
+            return false;
         }
 
         private bool TryTakePile(int slot)

@@ -39,6 +39,10 @@ namespace AntBridge
         [Tooltip("The honey that spreads over a bridge.")]
         public TweenSettings honeySpread = new(0.5f, Ease.OutBack);
 
+        [Header("Lost squad")]
+        [Tooltip("Flag and speech bubble of a squad that waits to be rescued.")]
+        public GameObject helpSign;
+
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]
         [Min(0f)] public float selectedHop = 0.25f;

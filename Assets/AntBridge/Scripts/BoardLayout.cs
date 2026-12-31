@@ -59,6 +59,12 @@ namespace AntBridge
             Island(island) + InGroup(food, 0.8f, 0.38f) + new Vector3(FoodLineX(line, lineCount), GrassHeight,
                 pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f)));
 
+        /// <summary>Where an ant of a lost squad stands: the middle of the island, between two food lines.</summary>
+        public static Vector3 InLostSquad(int island, int ant) =>
+            Island(island) + new Vector3(0f, GrassHeight, 0.4f) + InGroup(ant, 0.86f, 0.45f);
+
+        public static Vector3 HelpSign(int island) => Island(island) + new Vector3(0f, GrassHeight, 0f);
+
         /// <summary>Where a huge food stands: near the front, so its top stays below the level title.</summary>
         public static Vector3 HugeFood(int island, int line, int lineCount) =>
             Island(island) + new Vector3(FoodLineX(line, lineCount), GrassHeight, -0.4f);

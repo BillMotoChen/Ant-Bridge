@@ -18,6 +18,7 @@ namespace AntBridge
         private static readonly int Walking = Animator.StringToHash("Walk");
         private static readonly int CarryWalk = Animator.StringToHash("CarryWalk");
         private static readonly int Bridge = Animator.StringToHash("Bridge");
+        private static readonly int Cheer = Animator.StringToHash("Cheer");
 
         [SerializeField] private Animator animator;
         [SerializeField] private Transform carrySocket;
@@ -68,6 +69,9 @@ namespace AntBridge
             targetScale = settings.bridgeScale;
             Play(Bridge);
         }
+
+        /// <summary>Jumps with its arms up until it starts to walk.</summary>
+        public void CallForHelp() => Play(Cheer);
 
         /// <summary>Puts the ant straight into the lying pose, without moving there first.</summary>
         public void LieDownAtOnce()

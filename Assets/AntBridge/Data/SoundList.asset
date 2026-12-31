@@ -70,3 +70,8 @@ MonoBehaviour:
     volume: 0.8
     pitchChange: 0
     minInterval: 0.05
+  - id: 11
+    clip: {fileID: 8300000, guid: d5e84ef1f26de44efa16ead51b7e2cd2, type: 3}
+    volume: 0.8
+    pitchChange: 0
+    minInterval: 0.05

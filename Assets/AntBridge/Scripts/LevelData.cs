@@ -30,6 +30,8 @@ namespace AntBridge
             public List<FoodLine> foodLines = new();
             [Tooltip("Optional prefab placed on the island.")]
             public GameObject decoration;
+            [Tooltip("Optional lost squad in the middle of the island. It joins a free slot as soon as bridges reach it. Use two food lines or none next to it.")]
+            public AntType lostSquad;
         }
 
         public enum TapTarget { Lane, BridgeSite, RecallButton }
