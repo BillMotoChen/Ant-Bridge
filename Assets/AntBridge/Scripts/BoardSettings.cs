@@ -39,6 +39,39 @@ namespace AntBridge
         [Tooltip("The honey that spreads over a bridge.")]
         public TweenSettings honeySpread = new(0.5f, Ease.OutBack);
 
+        [Header("Lost squad")]
+        [Tooltip("Flag and speech bubble of a squad that waits to be rescued.")]
+        public GameObject helpSign;
+
+        [Header("Mystery squad")]
+        [Tooltip("Ant with a box on its head, shown until the squad is at the front.")]
+        public Ant mysteryAnt;
+        [Tooltip("The box that flies off.")]
+        public GameObject mysteryBox;
+        public TweenSettings boxFly = new(0.4f, Ease.OutQuad);
+        [Tooltip("The box flies up and away from the camera by this much, so it rises on the screen.")]
+        [Min(0f)] public float boxFlyHeight = 1.8f;
+
+        [Header("Queen")]
+        public Ant queen;
+        public GameObject queenHome;
+        [Min(0.1f)] public float queenScale = 1.4f;
+        [Tooltip("Speech bubble that shows which bridges she still needs.")]
+        public QueenPlan queenPlan;
+
+        [Header("Golden ants")]
+        [Tooltip("The squad of the item button. It only builds bridges, because no food belongs to this color.")]
+        public AntType goldenAnt;
+        [Tooltip("Their waiting place pops up on the shore.")]
+        public TweenSettings trayAppear = new(0.3f, Ease.OutBack);
+
+        [Header("Frog")]
+        public Frog frog;
+        [Tooltip("Speech bubble behind the food it wants.")]
+        public GameObject frogWish;
+        [Tooltip("Food flying into its mouth.")]
+        public TweenSettings feed = new(0.25f, Ease.InQuad);
+
         [Header("Feedback")]
         [Tooltip("How high the ants of the selected squad jump.")]
         [Min(0f)] public float selectedHop = 0.25f;

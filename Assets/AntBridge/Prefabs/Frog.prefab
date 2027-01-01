@@ -1,0 +1,135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8053085734494932033
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3057650022824411917}
+  - component: {fileID: 2027628912775902721}
+  m_Layer: 0
+  m_Name: Frog
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3057650022824411917
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8053085734494932033}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 7983183305902062294}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2027628912775902721
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8053085734494932033}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4e19e8398aaf4421a1a2623edd359d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AntBridge.Frog
+  body: {fileID: 7983183305902062294}
+  breathSpeed: 3
+  breathSize: 0.03
+  bounce:
+    strength: {x: 0.12, y: -0.15, z: 0.12}
+    duration: 0.25
+    frequency: 8
+    enableFalloff: 1
+    falloffEase: 0
+    strengthOverTime:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    asymmetry: 0
+    easeBetweenShakes: 0
+    cycles: 1
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  jump: {x: 2.6, y: 0, z: 0.4}
+  jumpHeight: 1.4
+  jumpTime: 0.6
+--- !u!1001 &7584993707307539773
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3057650022824411917}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004290829
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.000000008340527
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9816272
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0.19080901
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+      propertyPath: m_Name
+      value: Prop_Frog
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+--- !u!4 &7983183305902062294 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 366ae99ad38b44137867a46c7f7fc2de, type: 3}
+  m_PrefabInstance: {fileID: 7584993707307539773}
+  m_PrefabAsset: {fileID: 0}

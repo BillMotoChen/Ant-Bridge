@@ -23,6 +23,13 @@ namespace AntBridge
 
         private void OnDisable() => Localization.Changed -= Refresh;
 
+        /// <summary>Shows another entry of the text table.</summary>
+        public void SetKey(string newKey)
+        {
+            key = newKey;
+            if (isActiveAndEnabled) Refresh(); // otherwise OnEnable does it
+        }
+
         public void SetNumber(int value)
         {
             number = value;

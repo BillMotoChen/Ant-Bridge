@@ -70,3 +70,28 @@ MonoBehaviour:
     volume: 0.8
     pitchChange: 0
     minInterval: 0.05
+  - id: 11
+    clip: {fileID: 8300000, guid: d5e84ef1f26de44efa16ead51b7e2cd2, type: 3}
+    volume: 0.8
+    pitchChange: 0
+    minInterval: 0.05
+  - id: 12
+    clip: {fileID: 8300000, guid: bc78dc3296750438f95680708c8ae971, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 13
+    clip: {fileID: 8300000, guid: a929cbf33a60841e9bb072ae40849674, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 14
+    clip: {fileID: 8300000, guid: fb665f29d9c014505b4f5040ac4e22fb, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05
+  - id: 15
+    clip: {fileID: 8300000, guid: 2b70a9659eb3b4845948f3c8e1bea15c, type: 3}
+    volume: 0.8
+    pitchChange: 0.05
+    minInterval: 0.05

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>Level number, progress bar and the windows for pausing, winning and being stuck.</summary>
+    /// <summary>Level number, progress bar, the coin and item buttons, and the windows for pausing, winning and being stuck.</summary>
     public class LevelHud : MonoBehaviour
     {
         private const float DisabledAlpha = 0.5f;
@@ -15,6 +15,13 @@ namespace AntBridge
 
         [Tooltip("Faded while there is nothing to undo.")]
         [SerializeField] private CanvasGroup undoButton;
+        [SerializeField] private PriceTag undoPrice;
+        [Tooltip("Hidden until golden ants are unlocked, faded when they cannot be used.")]
+        [SerializeField] private CanvasGroup goldenAntButton;
+        [SerializeField] private PriceTag goldenAntPrice;
+        [SerializeField] private CoinDisplay coins;
+        [Tooltip("Shows the coins for a moment when some are spent.")]
+        [SerializeField] private Toast coinNotice;
 
         [Header("Pause window")]
         [SerializeField] private GameObject pauseScreen;
@@ -23,6 +30,7 @@ namespace AntBridge
         [Header("Win window")]
         [SerializeField] private GameObject winScreen;
         [SerializeField] private RectTransform winPanel;
+        [SerializeField] private TMP_Text winReward;
 
         [Header("Stuck window")]
         [SerializeField] private GameObject stuckScreen;
@@ -30,10 +38,20 @@ namespace AntBridge
         [SerializeField] private TMP_Text stuckLabel;
         [Tooltip("Works like the progress bar at the top.")]
         [SerializeField] private RectTransform stuckFill;
+        [SerializeField] private GameObject stuckButtons;
+        [SerializeField] private PriceTag stuckUndoPrice;
+        [Tooltip("Only there when the golden ants would really help.")]
+        [SerializeField] private GameObject stuckGoldenAntButton;
+        [SerializeField] private PriceTag stuckGoldenAntPrice;
 
         [Header("Animation")]
         [SerializeField] private TweenSettings progressMove = new(0.25f, Ease.OutQuad);
         [SerializeField] private TweenSettings panelAppear = new(0.35f, Ease.OutBack);
+        [Tooltip("A button that cannot be paid for.")]
+        [SerializeField] private ShakeSettings notAllowed = new(new Vector3(20f, 0f, 0f), 0.3f, 12f);
+
+        /// <summary>Call once before the first level starts.</summary>
+        public void Connect(Wallet wallet) => coins.Connect(wallet);
 
         public void ShowLevel(int levelNumber)
         {
@@ -53,10 +71,48 @@ namespace AntBridge
             else if (!Mathf.Approximately(progressFill.anchorMax.x, progress)) Tween.UIAnchorMax(progressFill, new TweenSettings<Vector2>(new Vector2(progress, 1f), progressMove));
         }
 
-        public void ShowUndoAvailable(bool isAvailable)
+        public void ShowUndoAvailable(bool isAvailable) => SetAvailable(undoButton, isAvailable);
+
+        public void ShowUndoPrice(int price, bool canPay)
         {
-            undoButton.alpha = isAvailable ? 1f : DisabledAlpha;
-            undoButton.interactable = isAvailable;
+            undoPrice.ShowPrice(price, canPay);
+            stuckUndoPrice.ShowPrice(price, canPay);
+        }
+
+        public void ShowGoldenAnt(bool isUnlocked, bool isAvailable)
+        {
+            goldenAntButton.gameObject.SetActive(isUnlocked);
+            SetAvailable(goldenAntButton, isAvailable);
+            stuckGoldenAntButton.SetActive(isUnlocked && isAvailable);
+        }
+
+        public void ShowGoldenAntPrice(int price, bool canPay)
+        {
+            goldenAntPrice.ShowPrice(price, canPay);
+            stuckGoldenAntPrice.ShowPrice(price, canPay);
+        }
+
+        public void ShowGoldenAntCount(int count)
+        {
+            goldenAntPrice.ShowCount(count);
+            stuckGoldenAntPrice.ShowCount(count);
+        }
+
+        public void ShowCoins() => coinNotice.Show();
+        public void ShakeUndo() => Shake(undoButton.transform);
+
+        // Shakes the whole row in the stuck window, because a layout group places the buttons there.
+        private void Shake(Transform button)
+        {
+            Transform target = stuckScreen.activeSelf ? stuckButtons.transform : button;
+            Tween.CompleteAll(onTarget: target);
+            Tween.ShakeLocalPosition(target, notAllowed);
+        }
+
+        private static void SetAvailable(CanvasGroup button, bool isAvailable)
+        {
+            button.alpha = isAvailable ? 1f : DisabledAlpha;
+            button.interactable = isAvailable;
         }
 
         public void ShowPause() => Open(pauseScreen, pausePanel);
@@ -68,8 +124,9 @@ namespace AntBridge
         }
 
         // Ants that were already walking can finish the level while the pause window is open.
-        public void ShowWin()
+        public void ShowWin(int reward)
         {
+            winReward.SetText("+{0}", reward);
             HidePause();
             Open(winScreen, winPanel);
         }

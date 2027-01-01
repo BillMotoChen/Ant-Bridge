@@ -19,17 +19,20 @@ MonoBehaviour:
     - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
     - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
     - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
+    mysterySquads: 
   - squads:
     - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
     - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
     - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
     - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
+    mysterySquads: 
   - squads:
     - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
     - {fileID: 11400000, guid: 53864cf98e41643fb996261d84084439, type: 2}
     - {fileID: 11400000, guid: ecc8d3a63c0884a4aa1d6fdc5ae614f7, type: 2}
     - {fileID: 11400000, guid: 5f01652f371c649aab3a81cc7fb44f31, type: 2}
     - {fileID: 11400000, guid: 4e7dff8dd44574629ba62d684859168e, type: 2}
+    mysterySquads: 
   islands:
   - foodLines:
     - piles:
@@ -41,6 +44,8 @@ MonoBehaviour:
       - {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
       - {fileID: 11400000, guid: 25a781baf2eff4868a3efd9771bd3416, type: 2}
     decoration: {fileID: 0}
+    lostSquad: {fileID: 0}
+    frogFood: {fileID: 0}
   - foodLines:
     - piles:
       - {fileID: 11400000, guid: 4d4ba0f48c855405081ce6b2372d80c9, type: 2}
@@ -51,4 +56,9 @@ MonoBehaviour:
       - {fileID: 11400000, guid: 14cba8551864446d39c553ebf0010c35, type: 2}
       - {fileID: 11400000, guid: 25a781baf2eff4868a3efd9771bd3416, type: 2}
     decoration: {fileID: 0}
+    lostSquad: {fileID: 0}
+    frogFood: {fileID: 0}
+  queenMoves: 0
+  tipText: tip_golden
+  tipPicture: {fileID: 21300000, guid: 8bab916b90dce48068ca1bbaea096396, type: 3}
   tutorial: []

@@ -61,6 +61,21 @@ namespace AntBridge.EditorTools
             Debug.Log("[Ant Bridge] Game scene saved to " + ScenePath);
         }
 
+        /// <summary>Adds levels and other data files that are still missing, without touching the scenes. Existing files stay as they are.</summary>
+        [MenuItem("Ant Bridge/Add Missing Data")]
+        public static void AddMissingData()
+        {
+            Directory.CreateDirectory(Prefabs);
+            Directory.CreateDirectory(Data + "Levels");
+            GetBoardSettings();
+            GetEconomy();
+            GetSounds();
+            GetTextTable();
+            GetLevels();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Ant Bridge] Data files are up to date.");
+        }
+
         // The camera is far away with a narrow view, so the default 50 m shadow distance would hide every shadow.
         internal static void SetUpShadows()
         {
@@ -112,7 +127,7 @@ namespace AntBridge.EditorTools
             Directory.CreateDirectory(Data + "Levels");
 
             var board = new GameObject("Level Board").AddComponent<LevelBoard>();
-            Connect(board, "settings", LoadOrCreate<BoardSettings>("BoardSettings", null));
+            Connect(board, "settings", GetBoardSettings());
             Connect(board, "boardCamera", camera);
             Connect(board, "house", house);
             Connect(board, "slotTray", ModelPrefab("Env_Tray_Slot", "Slot Tray"));
@@ -126,6 +141,24 @@ namespace AntBridge.EditorTools
             return board;
         }
 
+        private static BoardSettings GetBoardSettings()
+        {
+            var settings = LoadOrCreate<BoardSettings>("BoardSettings", null);
+            if (settings.helpSign == null) Connect(settings, "helpSign", HelpSignPrefab());
+            if (settings.mysteryAnt == null) Connect(settings, "mysteryAnt", AntPrefab("Mystery"));
+            if (settings.mysteryBox == null) Connect(settings, "mysteryBox", ModelPrefab("Prop_MysteryBox", "Mystery Box", -30f));
+            if (settings.queen == null) Connect(settings, "queen", AntPrefab("Queen"));
+            if (settings.queenHome == null) Connect(settings, "queenHome", ModelPrefab("Prop_QueenCastle", "Queen Castle", -20f));
+            if (settings.queenPlan == null) Connect(settings, "queenPlan", QueenPlanPrefab());
+            if (settings.goldenAnt == null) Connect(settings, "goldenAnt", GetAntType("Golden"));
+            if (settings.frog == null) Connect(settings, "frog", FrogPrefab());
+            if (settings.frogWish == null) Connect(settings, "frogWish", MarkerPrefab("Marker_Wish", "Frog Wish", 0.6f));
+            return settings;
+        }
+
+        internal static EconomySettings GetEconomy() =>
+            LoadOrCreate<EconomySettings>("EconomySettings", data => data.FindProperty("goldenAntPicture").objectReferenceValue = Sprite("Tip_Golden"));
+
         internal static LevelList GetLevels()
         {
             AntType blue = GetAntType("Blue"), red = GetAntType("Red"), yellow = GetAntType("Yellow"), white = GetAntType("White");
@@ -137,18 +170,21 @@ namespace AntBridge.EditorTools
             FoodType honey = GetFoodType("HoneyJar", yellow, 0.3f, "gluesBridges");
             GameObject sweets = SweetsPrefab();
 
-            // One letter for each squad or pile, first one in front.
-            AntType Squad(char c) => c switch { 'R' => red, 'B' => blue, 'Y' => yellow, _ => white };
+            // One letter for each squad or pile, first one in front. A small letter is a mystery squad.
+            AntType Squad(char c) => char.ToUpper(c) switch { 'R' => red, 'B' => blue, 'Y' => yellow, _ => white };
             FoodType Food(char c) => c switch
             {
                 'R' => strawberry, 'B' => blueberry, 'Y' => cheese, 'W' => sugar, 'S' => bigStrawberry, _ => honey
             };
 
             // Lanes "BYR BY -" from left to right, - is an empty one. Islands "RB BY / BR YR" from near to far, with their food lines.
-            LevelData Level(int number, string lanes, string islands, GameObject decoration = null) =>
+            // Lost squads "-R": one letter for each island, - is none. A frog always blocks the second bridge; the letter is the food it wants.
+            LevelData Level(int number, string lanes, string islands, GameObject decoration = null, string lost = "", bool queen = false, char frog = '-') =>
                 LoadOrCreate<LevelData>("Levels/Level_" + number.ToString("000"), data =>
                 {
                     SetLines(data.FindProperty("lanes"), "squads", lanes, Squad);
+                    SetMysterySquads(data.FindProperty("lanes"), lanes.Split(' '));
+                    data.FindProperty("queenMoves").boolValue = queen;
                     string[] foodIslands = islands.Split(" / ");
                     SerializedProperty list = data.FindProperty("islands");
                     list.arraySize = foodIslands.Length + (decoration != null ? 1 : 0); // the decoration gets an island of its own
@@ -158,6 +194,8 @@ namespace AntBridge.EditorTools
                         SerializedProperty island = list.GetArrayElementAtIndex(i);
                         SetLines(island.FindPropertyRelative("foodLines"), "piles", hasFood ? foodIslands[i] : "", Food);
                         island.FindPropertyRelative("decoration").objectReferenceValue = hasFood ? null : decoration;
+                        island.FindPropertyRelative("frogFood").objectReferenceValue = i == 1 && frog != '-' ? Food(frog) : null;
+                        island.FindPropertyRelative("lostSquad").objectReferenceValue = i < lost.Length && lost[i] != '-' ? Squad(lost[i]) : null;
                     }
 
                     if (number == 1) SetTutorial(data.FindProperty("tutorial"), blue, yellow);
@@ -174,15 +212,66 @@ namespace AntBridge.EditorTools
                 Level(7, "RYBW RBWB YBYRW", "YRY YBW / RWB RBW"),
                 Level(8, "BRW RYR BRW", "BYR BRW / S"),                // huge strawberry, two red squads carry it
                 Level(9, "YRBW RBRW BRYRW", "YBW RWB / RB S YR"),
-                Level(10, "BRBW WYWR YRBW", "RHW WBR / BR BH")         // honey, bridges stick
+                Level(10, "BRBW WYWR YRBW", "RHW WBR / BR BH"),        // honey, bridges stick
+                Level(11, "RWBR YBWYW WYRBW", "WRWH WBR / BR YBH"),    // honey on both islands
+                Level(12, "BW WYR YWB", "BR BY / YW RW", lost: "-R"),  // lost squad
+                Level(13, "BYB RWR BYWB", "RBR BRY / YWY BW", lost: "YR"),
+                Level(14, "RWRY RBYW BRYB", "BWRY BRB / S YRW", lost: "-R"), // the lost squad is needed for the huge strawberry
+                Level(15, "RYRB YBRB BWYRW", "BWBH RBH / RWR WRY", lost: "-W"),
+                Level(16, "RyBW RYbY BrWR", "RWB WY / RB BRY"),        // mystery squads
+                Level(17, "BYrWY RbRbW RyBWb", "RBR RYR / WYW YB BWB"),
+                Level(18, "BrYW RYrWB BRyRw", "BRW YBWB / S YR YR"),
+                Level(19, "RbWB ByRb RYwYW", "BYBY BRH / WRW RWR", lost: "-R"),
+                Level(20, "RYWY BRBWY RWBWY", "YWBR RYRB / YWBW", queen: true), // the queen moves
+                Level(21, "RWYB BRBY WRYW", "YRW BR / BR BWY", frog: 'B'), // frog
+                Level(22, "YBRWR BWRYB WBYWR", "BYB BRB / RYW WR WYR", frog: 'Y'),
+                Level(23, "RyWB YRbRB YBrWR", "BYRY BYR / S BW RW", frog: 'Y'),
+                Level(24, "BRWB WBYR YRBRW", "BRYR YBH / WBR WRW", lost: "-Y", frog: 'R'),
+                Level(25, "WRwYR RByBR YRbWR", "YRWH RBWR / BRBWY", queen: true, frog: 'B')
             };
 
+            SetTip(levels, 4, "tip_refill", "Tip_Refill");
+            SetTip(levels, 6, "tip_white", "Tip_White");
+            SetTip(levels, 7, "tip_golden", "Tip_Golden");
+            SetTip(levels, 8, "tip_huge", "Tip_Huge");
+            SetTip(levels, 10, "tip_honey", "Tip_Honey");
+            SetTip(levels, 12, "tip_lost", "Tip_Lost");
+            SetTip(levels, 16, "tip_mystery", "Tip_Mystery");
+            SetTip(levels, 20, "tip_queen", "Tip_Queen");
+            SetTip(levels, 21, "tip_frog", "Tip_Frog");
+
             LevelList levelList = LoadOrCreate<LevelList>("LevelList", null);
+            if (levelList.TipWindow == null) Connect(levelList, "tipWindow", TipWindowPrefab());
             var listData = new SerializedObject(levelList);
             SerializedProperty entries = listData.FindProperty("levels");
             if (entries.arraySize < levels.Length) SetReferences(entries, levels);
             listData.ApplyModifiedPropertiesWithoutUndo();
             return levelList;
+        }
+
+        // Only fills an empty tip, so changes made in the Inspector are safe.
+        private static void SetTip(Object[] levels, int number, string textKey, string picture)
+        {
+            var data = new SerializedObject(levels[number - 1]);
+            if (data.FindProperty("tipPicture").objectReferenceValue != null) return;
+            data.FindProperty("tipText").stringValue = textKey;
+            data.FindProperty("tipPicture").objectReferenceValue = Sprite(picture);
+            data.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetMysterySquads(SerializedProperty lanes, string[] content)
+        {
+            for (int i = 0; i < content.Length; i++)
+            {
+                SerializedProperty places = lanes.GetArrayElementAtIndex(i).FindPropertyRelative("mysterySquads");
+                places.arraySize = 0;
+                for (int j = 0; j < content[i].Length; j++)
+                {
+                    if (!char.IsLower(content[i][j])) continue;
+                    places.arraySize++;
+                    places.GetArrayElementAtIndex(places.arraySize - 1).intValue = j;
+                }
+            }
         }
 
         // Send blue, make it a bridge, let red carry, then swap the bridge so blue can carry too.
@@ -274,6 +363,76 @@ namespace AntBridge.EditorTools
             return SavePrefab(marker, name);
         }
 
+        // A flag behind the squad and a speech bubble in front of it, where neither the level title nor a bridge marker is in the way.
+        private static GameObject HelpSignPrefab()
+        {
+            Transform sign = new GameObject("Help Sign").transform;
+            Model("Prop_HelpFlag", sign, new Vector3(-1.25f, 0f, 0.9f), -6f, 180f, 0.8f);
+            var bubble = new GameObject("Bubble", typeof(SpriteRenderer)).transform;
+            bubble.SetParent(sign, false);
+            bubble.SetPositionAndRotation(new Vector3(0f, 0.35f, -0.95f), Quaternion.Euler(56f, 0f, 0f));
+            bubble.localScale = Vector3.one * 0.36f;
+            bubble.GetComponent<SpriteRenderer>().sprite = Sprite("Marker_Help");
+            return SavePrefab(sign.gameObject, "Help Sign");
+        }
+
+        private static QueenPlan QueenPlanPrefab()
+        {
+            var plan = new GameObject("Queen Plan", typeof(SpriteRenderer), typeof(QueenPlan));
+            plan.transform.localScale = Vector3.one * 0.52f;
+            plan.GetComponent<SpriteRenderer>().sprite = Sprite("Marker_QueenPlan");
+            var signs = new Object[2];
+            for (int i = 0; i < signs.Length; i++)
+            {
+                var sign = new GameObject("Bridge " + (i + 1), typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+                sign.transform.SetParent(plan.transform, false);
+                sign.transform.localPosition = new Vector3(-1.52f + i * 0.98f, 0.08f, 0f);
+                sign.sprite = Sprite("Marker_BridgeTodo");
+                sign.sortingOrder = 1;
+                signs[i] = sign;
+            }
+
+            var data = new SerializedObject(plan.GetComponent<QueenPlan>());
+            SetReferences(data.FindProperty("bridges"), signs);
+            data.FindProperty("missing").objectReferenceValue = Sprite("Marker_BridgeTodo");
+            data.FindProperty("ready").objectReferenceValue = Sprite("Marker_BridgeDone");
+            data.ApplyModifiedPropertiesWithoutUndo();
+            return SavePrefab(plan, "Queen Plan").GetComponent<QueenPlan>();
+        }
+
+        private static Frog FrogPrefab()
+        {
+            var frog = new GameObject("Frog").AddComponent<Frog>();
+            Connect(frog, "body", Model("Prop_Frog", frog.transform, Vector3.zero, -22f));
+            return SavePrefab(frog.gameObject, "Frog").GetComponent<Frog>();
+        }
+
+        // Has a canvas of its own, so the Game scene does not need to know it.
+        private static TipWindow TipWindowPrefab()
+        {
+            var root = new GameObject("Tip Window", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            root.GetComponent<Canvas>().sortingOrder = 10; // above the level, below the debug menu
+            SetUpScaler(root.GetComponent<CanvasScaler>());
+
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform shade = Rect("Shade", root.transform);
+            Stretch(shade, 0f, 0f);
+            shade.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            Image panel = Picture("Tip Panel", "Panel_Cream", shade, center, Vector2.zero, new Vector2(330f, 366f));
+            Image picture = Picture("Picture", "Tip_Refill", panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(280f, 168f));
+            TMP_Text text = Label("Tip", panel.transform, new Vector2(0f, -200f), new Vector2(290f, 72f), 20f);
+            Image close = Picture("Tip Button", "Btn_Orange", panel.transform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(170f, 60f));
+            Picture("Icon", "Icon_Play_White", close.transform, center, new Vector2(0f, 3f), new Vector2(40f, 40f));
+
+            var window = root.AddComponent<TipWindow>();
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "picture", picture);
+            Connect(window, "label", AddText(text, "tip_refill"));
+            Connect(window, "closeButton", AddButton(close));
+            return SavePrefab(root, "Tip Window").GetComponent<TipWindow>();
+        }
+
         private static QueueBadge QueueBadgePrefab()
         {
             var badge = new GameObject("Queue Badge", typeof(SpriteRenderer), typeof(QueueBadge));
@@ -358,8 +517,18 @@ namespace AntBridge.EditorTools
             var bottom = new Vector2(0.5f, 0f);
             Image pause = IconButton("Pause Button", "Icon_Pause", safe, topLeft, new Vector2(14f, -10f), new Vector2(44f, 46f));
             Button restart = AddButton(IconButton("Restart Button", "Icon_Restart", safe, topRight, new Vector2(-14f, -10f), new Vector2(44f, 46f)));
-            Button undo = AddButton(IconButton("Undo Button", "Icon_Undo", safe, bottom, new Vector2(-63f, 10f), new Vector2(110f, 46f)));
-            IconButton("Hint Button", "Icon_Hint", safe, bottom, new Vector2(63f, 10f), new Vector2(110f, 46f));
+            // Undo and the items share the bottom row, which stays centered. There is room for one more button of this size.
+            RectTransform items = Rect("Items", safe);
+            Place(items, bottom, new Vector2(0f, 10f), new Vector2(366f, 46f));
+            var itemLayout = items.gameObject.AddComponent<HorizontalLayoutGroup>();
+            itemLayout.spacing = 10f * UiScale;
+            itemLayout.childAlignment = TextAnchor.MiddleCenter;
+            itemLayout.childControlWidth = itemLayout.childControlHeight = false;
+            itemLayout.childForceExpandWidth = itemLayout.childForceExpandHeight = false;
+            Image undoBack = PriceButton("Undo Button", "Btn_White", "Icon_Undo", items, bottom, Vector2.zero, new Vector2(114f, 46f), 34f, Ink, out PriceTag undoPrice);
+            Button undo = AddButton(undoBack);
+            Image goldenBack = PriceButton("Golden Ant Button", "Btn_Blue", "Icon_GoldenAnt", items, bottom, Vector2.zero, new Vector2(114f, 46f), 42f, Color.white, out PriceTag goldenPrice);
+            Button golden = AddButton(goldenBack);
 
             Image title = Picture("Level Title", "Btn_White", safe, top, new Vector2(0f, -10f), new Vector2(166f, 46f));
             TMP_Text label = Label("Level 1", title.transform, new Vector2(0f, -4f), new Vector2(150f, 20f), 16f);
@@ -394,8 +563,10 @@ namespace AntBridge.EditorTools
             RectTransform winScreen = Rect("Win Screen", canvasObject.transform);
             Stretch(winScreen, 0f, 0f);
             winScreen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
-            Image panel = Picture("Win Panel", "Panel_Cream", winScreen, center, Vector2.zero, new Vector2(300f, 200f));
+            Image panel = Picture("Win Panel", "Panel_Cream", winScreen, center, Vector2.zero, new Vector2(300f, 242f));
             TMP_Text winLabel = Label("Level Clear!", panel.transform, new Vector2(0f, -32f), new Vector2(270f, 44f), 34f);
+            Picture("Coin", "Icon_Coin", panel.transform, top, new Vector2(-32f, -86f), new Vector2(40f, 40f));
+            TMP_Text reward = Label("+20", panel.transform, new Vector2(30f, -88f), new Vector2(80f, 36f), 28f);
             Image next = Picture("Next Button", "Btn_Orange", panel.transform, bottom, new Vector2(0f, 34f), new Vector2(180f, 64f));
             Picture("Icon", "Icon_Next_White", next.transform, center, new Vector2(0f, 3f), new Vector2(40f, 40f));
             winScreen.gameObject.SetActive(false);
@@ -414,11 +585,28 @@ namespace AntBridge.EditorTools
             Image stuckFill = Picture("Progress Fill", "Bar_Fill", stuckBar.transform, topLeft, Vector2.zero, Vector2.zero);
             stuckFill.pixelsPerUnitMultiplier = stuckBar.pixelsPerUnitMultiplier;
             stuckFill.rectTransform.anchorMin = Vector2.zero;
-            Image stuckUndo = Picture("Stuck Undo Button", "Btn_Orange", stuckPanel.transform, bottom, new Vector2(0f, 94f), new Vector2(206f, 68f));
-            Picture("Icon", "Icon_Undo_White", stuckUndo.transform, center, new Vector2(0f, 3f), new Vector2(46f, 46f));
-            Image stuckRestart = IconButton("Stuck Restart Button", "Icon_Restart", stuckPanel.transform, bottom, new Vector2(0f, 30f), new Vector2(104f, 52f));
+            // The row stays centered when the golden ants cannot help and their button is hidden.
+            RectTransform stuckRow = Rect("Buttons", stuckPanel.transform);
+            Place(stuckRow, bottom, new Vector2(0f, 94f), new Vector2(290f, 68f));
+            var stuckLayout = stuckRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            stuckLayout.spacing = 10f * UiScale;
+            stuckLayout.childAlignment = TextAnchor.MiddleCenter;
+            stuckLayout.childControlWidth = stuckLayout.childControlHeight = false;
+            stuckLayout.childForceExpandWidth = stuckLayout.childForceExpandHeight = false;
+            Image stuckUndo = PriceButton("Stuck Undo Button", "Btn_Orange", "Icon_Undo_White", stuckRow, center, Vector2.zero, new Vector2(140f, 68f), 42f, Color.white, out PriceTag stuckUndoPrice);
+            Image stuckGolden = PriceButton("Stuck Golden Ant Button", "Btn_Blue", "Icon_GoldenAnt", stuckRow, center, Vector2.zero, new Vector2(140f, 68f), 56f, Color.white, out PriceTag stuckGoldenPrice);
+            Image stuckRestart = LifeButton("Stuck Restart Button", "Icon_Restart", stuckPanel.transform, new Vector2(0f, 30f), new Vector2(140f, 52f));
             stuckScreen.gameObject.SetActive(false);
 
+            // Below the level title and above all windows, only for a moment.
+            RectTransform noticeArea = Rect("Coin Notice Area", canvasObject.transform);
+            Stretch(noticeArea, 0f, 0f);
+            noticeArea.gameObject.AddComponent<SafeAreaRoot>();
+            Image coinPill = Pill("Coins", "Icon_Coin", noticeArea, top, new Vector2(4f, -64f), 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
+            coinPill.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+
+            Connect(hud, "coinNotice", coinPill.gameObject.AddComponent<Toast>());
             Connect(hud, "pauseScreen", pauseScreen.gameObject);
             Connect(hud, "pausePanel", pausePanel.rectTransform);
             Connect(hud, "stuckScreen", stuckScreen.gameObject);
@@ -430,6 +618,15 @@ namespace AntBridge.EditorTools
             Connect(hud, "undoButton", undo.gameObject.AddComponent<CanvasGroup>());
             Connect(hud, "winScreen", winScreen.gameObject);
             Connect(hud, "winPanel", panel.rectTransform);
+            Connect(hud, "winReward", reward);
+            Connect(hud, "undoPrice", undoPrice);
+            Connect(hud, "goldenAntButton", golden.gameObject.AddComponent<CanvasGroup>());
+            Connect(hud, "goldenAntPrice", goldenPrice);
+            Connect(hud, "coins", coins);
+            Connect(hud, "stuckButtons", stuckRow.gameObject);
+            Connect(hud, "stuckUndoPrice", stuckUndoPrice);
+            Connect(hud, "stuckGoldenAntButton", stuckGolden.gameObject);
+            Connect(hud, "stuckGoldenAntPrice", stuckGoldenPrice);
             AddText(winLabel, "level_clear");
 
             var flow = new GameObject("Game Flow").AddComponent<GameFlow>();
@@ -438,8 +635,15 @@ namespace AntBridge.EditorTools
             Connect(flow, "hud", hud);
             Connect(flow, "restartButton", restart);
             Connect(flow, "undoButton", undo);
+            Connect(flow, "goldenAntButton", golden);
+            Connect(flow, "economy", GetEconomy());
+            Connect(flow, "giveUpWindow", AddGiveUpWindow(canvasObject.transform));
+            Connect(flow, "buyWindow", AddBuyWindow(canvasObject.transform));
+            Connect(flow, "tutorialHand", tutorial);
+            Connect(flow, "livesWindow", AddLivesWindow(canvasObject.transform));
             Connect(flow, "nextButton", AddButton(next));
             Connect(flow, "stuckUndoButton", AddButton(stuckUndo));
+            Connect(flow, "stuckGoldenAntButton", AddButton(stuckGolden));
             Connect(flow, "stuckRestartButton", AddButton(stuckRestart));
             Connect(flow, "pauseButton", AddButton(pause));
             Connect(flow, "resumeButton", AddButton(resume));
@@ -458,14 +662,18 @@ namespace AntBridge.EditorTools
         {
             var canvasObject = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            SetUpScaler(canvasObject.GetComponent<CanvasScaler>());
 
             var events = new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
             AssignInput(events.GetComponent<InputSystemUIInputModule>());
             return canvasObject;
+        }
+
+        private static void SetUpScaler(CanvasScaler scaler)
+        {
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080f, 1920f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
 
         // The project's own input file. The built-in default actions stop working when a second scene is built.
@@ -499,6 +707,16 @@ namespace AntBridge.EditorTools
             AddEntry(entries, "season_pass", "Season Pass", "賽季通行證", "赛季通行证", "シーズンパス");
             AddEntry(entries, "ranking", "Ranking", "排行榜", "排行榜", "ランキング");
             AddEntry(entries, "settings", "Settings", "設定", "设置", "設定");
+            AddEntry(entries, "tip_refill", "Carry one pile away and a new one grows!", "搬走一堆，後面就會長出新的！", "搬走一堆，后面就会长出新的！", "1山運ぶと、新しい山が出てくるよ！");
+            AddEntry(entries, "tip_white", "A new color! White ants carry sugar.", "新顏色！白螞蟻搬方糖。", "新颜色！白蚂蚁搬方糖。", "新しい色！白いアリは角砂糖を運ぶよ。");
+            AddEntry(entries, "tip_huge", "A giant strawberry needs 2 red squads at once.", "巨大草莓要 2 隊紅螞蟻一起搬。", "最大的食物要 2 队红蚂蚁一起搬。", "巨大イチゴは赤いアリ2組で運ぼう。");
+            AddEntry(entries, "tip_honey", "Honey is sticky! Bridges it crosses can't be taken back.", "蜂蜜很黏！搬過的橋收不回來。", "蜂蜜很粘！搬过的桥收不回来。", "ハチミツはベタベタ！通った橋は戻せないよ。");
+            AddEntry(entries, "tip_lost", "Lost ants! Reach them with a bridge and keep a spot free.", "迷路的螞蟻！橋搭到了，留個空位，牠們就會加入。", "迷路的蚂蚁！桥搭到了，留个空位，它们就会加入。", "迷子のアリ！橋をかけて場所を空けると、仲間になるよ。");
+            AddEntry(entries, "tip_mystery", "What color is it? The box comes off at the front of the line.", "什麼顏色？走到最前面，紙箱才會打開。", "什么颜色？走到最前面，纸箱才会打开。", "何色かな？先頭に来ると箱がはずれるよ。");
+            AddEntry(entries, "tip_queen", "Bring all the food home and keep every bridge up. Then the queen can move!", "食物搬完，而且每座橋都搭著，女王才能搬家！", "食物搬完，而且每座桥都搭着，女王才能搬家！", "食べ物を全部運んで、橋を全部かけると、女王が引っ越せるよ！");
+            AddEntry(entries, "tip_frog", "A frog blocks the bridge! Carry the food it wants and it hops away.", "青蛙擋住橋了！把牠想吃的食物搬給牠，牠就會讓開。", "青蛙挡住桥了！把它想吃的食物搬给它，它就会让开。", "カエルがじゃま！食べたい物を運ぶと、どいてくれるよ。");
+            AddEntry(entries, "tip_golden", "Golden ants only build bridges and bring one extra spot. First time free!", "強力螞蟻來幫忙！只會搭橋，還會多一個空位。第一次免費！", "强力蚂蚁来帮忙！只会搭桥，还会多一个空位。第一次免费！", "助っ人アリは橋専門！場所も1つ増えるよ。初回無料！");
+            AddEntry(entries, "give_up", "Give up? You lose 1 life.", "放棄這一關？會少 1 個生命", "放弃这一关？会少 1 个生命", "あきらめる？ライフが1つ減るよ");
             data.ApplyModifiedPropertiesWithoutUndo();
             return table;
         }
@@ -542,25 +760,27 @@ namespace AntBridge.EditorTools
 
         // ---------- Sound ----------
 
-        internal static void AddAudio()
+        internal static void AddAudio() => Connect(new GameObject("Game Audio").AddComponent<GameAudio>(), "sounds", GetSounds());
+
+        private static SoundList GetSounds()
         {
-            SoundList sounds = LoadOrCreate<SoundList>("SoundList", data =>
+            SoundList sounds = LoadOrCreate<SoundList>("SoundList", data => data.FindProperty("music").objectReferenceValue = Clip("Bgm_Placeholder"));
+            var soundData = new SerializedObject(sounds);
+            SerializedProperty list = soundData.FindProperty("sounds");
+            string[] names = System.Enum.GetNames(typeof(SoundId));
+            for (int i = list.arraySize; i < names.Length; i++) // only the sounds that are not in the list yet
             {
-                data.FindProperty("music").objectReferenceValue = Clip("Bgm_Placeholder");
-                string[] names = System.Enum.GetNames(typeof(SoundId));
-                SerializedProperty list = data.FindProperty("sounds");
-                list.arraySize = names.Length;
-                for (int i = 0; i < names.Length; i++)
-                {
-                    SerializedProperty sound = list.GetArrayElementAtIndex(i);
-                    sound.FindPropertyRelative("id").enumValueIndex = i;
-                    sound.FindPropertyRelative("clip").objectReferenceValue = Clip("Sfx_" + names[i]);
-                    sound.FindPropertyRelative("volume").floatValue = 0.8f;
-                    sound.FindPropertyRelative("pitchChange").floatValue = i is (int)SoundId.Win or (int)SoundId.Stuck ? 0f : 0.05f;
-                    sound.FindPropertyRelative("minInterval").floatValue = 0.05f;
-                }
-            });
-            Connect(new GameObject("Game Audio").AddComponent<GameAudio>(), "sounds", sounds);
+                list.arraySize++;
+                SerializedProperty sound = list.GetArrayElementAtIndex(i);
+                sound.FindPropertyRelative("id").enumValueIndex = i;
+                sound.FindPropertyRelative("clip").objectReferenceValue = Clip("Sfx_" + names[i]);
+                sound.FindPropertyRelative("volume").floatValue = 0.8f;
+                sound.FindPropertyRelative("pitchChange").floatValue = i is (int)SoundId.Win or (int)SoundId.Stuck or (int)SoundId.Rescue ? 0f : 0.05f;
+                sound.FindPropertyRelative("minInterval").floatValue = 0.05f;
+            }
+
+            soundData.ApplyModifiedPropertiesWithoutUndo();
+            return sounds;
         }
 
         private static AudioClip Clip(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "Art/Audio/" + name + ".wav");
@@ -577,6 +797,177 @@ namespace AntBridge.EditorTools
             Connect(toggles, "musicButton", music);
             Connect(toggles, "soundButton", sound);
             return toggles;
+        }
+
+        // ---------- Lives and coins ----------
+
+        /// <summary>Dark bar with a picture that hangs over its left end.</summary>
+        internal static Image Pill(string name, string icon, Transform parent, Vector2 anchor, Vector2 position, float width)
+        {
+            Image back = Picture(name, "Bar_Back", parent, anchor, position, new Vector2(width, 34f));
+            back.pixelsPerUnitMultiplier = 80f / (34f * UiScale);
+            back.color = new Color32(0x50, 0x3A, 0x2C, 0xE6);
+            Picture("Icon", icon, back.transform, new Vector2(0f, 0.5f), new Vector2(-8f, 0f), new Vector2(38f, 38f));
+            return back;
+        }
+
+        /// <summary>White text in a pill, starting this far behind the picture.</summary>
+        internal static TMP_Text PillLabel(string text, Transform pill, float x, float width, float fontSize = 19f)
+        {
+            TMP_Text label = Label(text, pill, Vector2.zero, Vector2.zero, fontSize);
+            Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(x + 8f, 0f), new Vector2(width, 28f));
+            label.color = Color.white;
+            return label;
+        }
+
+        internal static LivesDisplay AddLivesDisplay(Component target, TMP_Text count, TMP_Text timer, Image back, float widthWithoutTimer, float heightWithoutTimer = 34f)
+        {
+            var display = target.gameObject.AddComponent<LivesDisplay>();
+            Connect(display, "countLabel", count);
+            Connect(display, "timerLabel", timer);
+            Connect(display, "back", back.rectTransform);
+            var data = new SerializedObject(display);
+            data.FindProperty("sizeWithTimer").vector2Value = back.rectTransform.sizeDelta;
+            data.FindProperty("sizeWithoutTimer").vector2Value = new Vector2(widthWithoutTimer, heightWithoutTimer) * UiScale;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            return display;
+        }
+
+        internal static CoinDisplay AddCoinDisplay(Component target, TMP_Text label)
+        {
+            var display = target.gameObject.AddComponent<CoinDisplay>();
+            Connect(display, "label", label);
+            return display;
+        }
+
+        // A picture on the left, the price on the right.
+        private static Image PriceButton(string name, string back, string icon, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, float iconSize, Color textColor, out PriceTag price)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            Image button = Picture(name, back, parent, anchor, position, size);
+            Picture("Icon", icon, button.transform, center, new Vector2(size.x * -0.25f, 3f), new Vector2(iconSize, iconSize));
+
+            // The coin and the number sit next to each other; without the coin the number moves to the middle.
+            RectTransform tag = Rect("Price", button.transform);
+            Place(tag, center, new Vector2(size.x * 0.2f, 3f), new Vector2(size.x * 0.56f, 28f));
+            var layout = tag.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 3f * UiScale;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+            Image coin = Picture("Coin", "Icon_Coin", tag, center, Vector2.zero, new Vector2(22f, 22f));
+            var coinSize = coin.gameObject.AddComponent<LayoutElement>();
+            coinSize.minWidth = coinSize.preferredWidth = 22f * UiScale;
+            TMP_Text label = Label("10", tag, Vector2.zero, new Vector2(30f, 24f), 18f);
+            label.color = textColor;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+
+            price = button.gameObject.AddComponent<PriceTag>();
+            Connect(price, "coin", coin.gameObject);
+            Connect(price, "label", label);
+            var data = new SerializedObject(price);
+            data.FindProperty("normalColor").colorValue = textColor;
+            data.FindProperty("tooExpensiveColor").colorValue = textColor == Color.white ? new Color32(0xFF, 0xC4, 0xB8, 0xFF) : new Color32(0xE0, 0x35, 0x28, 0xFF);
+            data.ApplyModifiedPropertiesWithoutUndo();
+            return button;
+        }
+
+        // A white button that says it costs one life.
+        private static Image LifeButton(string name, string icon, Transform parent, Vector2 position, Vector2 size)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            Image button = Picture(name, "Btn_White", parent, new Vector2(0.5f, 0f), position, size);
+            Picture("Icon", icon, button.transform, center, new Vector2(-36f, 3f), new Vector2(36f, 36f));
+            Picture("Heart", "Icon_HeartBroken", button.transform, center, new Vector2(10f, 3f), new Vector2(30f, 30f));
+            TMP_Text label = Label("-1", button.transform, Vector2.zero, Vector2.zero, 19f);
+            Place(label.rectTransform, center, new Vector2(42f, 3f), new Vector2(34f, 28f));
+            return button;
+        }
+
+        private static GiveUpWindow AddGiveUpWindow(Transform canvas)
+        {
+            Vector2 top = new(0.5f, 1f), bottom = new(0.5f, 0f), center = new(0.5f, 0.5f);
+            Image panel = AddWindow("Give Up", canvas, new Vector2(310f, 292f), out RectTransform screen);
+            Picture("Heart", "Icon_HeartBroken", panel.transform, top, new Vector2(0f, 30f), new Vector2(96f, 96f));
+            AddText(Label("Give up?", panel.transform, new Vector2(0f, -72f), new Vector2(286f, 62f), 20f), "give_up");
+            Image keep = Picture("Keep Playing Button", "Btn_Orange", panel.transform, bottom, new Vector2(0f, 88f), new Vector2(206f, 60f));
+            Picture("Icon", "Icon_Play_White", keep.transform, center, new Vector2(0f, 3f), new Vector2(42f, 42f));
+            Image giveUp = Picture("Give Up Button", "Btn_White", panel.transform, bottom, new Vector2(0f, 26f), new Vector2(140f, 50f));
+            Picture("Heart", "Icon_HeartBroken", giveUp.transform, center, new Vector2(-18f, 3f), new Vector2(32f, 32f));
+            TMP_Text minus = Label("-1", giveUp.transform, Vector2.zero, Vector2.zero, 20f);
+            Place(minus.rectTransform, center, new Vector2(20f, 3f), new Vector2(36f, 28f));
+
+            var window = canvas.gameObject.AddComponent<GiveUpWindow>();
+            Connect(window, "screen", screen.gameObject);
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "keepPlayingButton", AddButton(keep));
+            Connect(window, "giveUpButton", AddButton(giveUp));
+            screen.gameObject.SetActive(false);
+            return window;
+        }
+
+        /// <summary>Used on Home and in the game.</summary>
+        internal static LivesWindow AddLivesWindow(Transform canvas)
+        {
+            Vector2 top = new(0.5f, 1f), bottom = new(0.5f, 0f), center = new(0.5f, 0.5f);
+            Image panel = AddWindow("Lives", canvas, new Vector2(300f, 272f), out RectTransform screen);
+            Image heart = Picture("Heart", "Icon_Heart", panel.transform, top, new Vector2(0f, 44f), new Vector2(128f, 128f));
+            TMP_Text count = Label("5", heart.transform, new Vector2(0f, -32f), new Vector2(90f, 56f), 44f);
+            count.color = Color.white;
+            TMP_Text timer = Label("6:59", panel.transform, new Vector2(0f, -90f), new Vector2(180f, 42f), 32f);
+            Image coinPill = Pill("Coins", "Icon_Coin", panel.transform, bottom, new Vector2(8f, 100f), 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
+            Image buy = PriceButton("Buy Life Button", "Btn_Orange", "Icon_Heart", panel.transform, bottom, new Vector2(0f, 24f), new Vector2(190f, 66f), 44f, Color.white, out PriceTag price);
+            TMP_Text one = Label("+1", buy.transform, Vector2.zero, Vector2.zero, 18f);
+            Place(one.rectTransform, center, new Vector2(-47f, 4f), new Vector2(40f, 28f));
+            one.color = Color.white;
+            Image close = Picture("Close Button", "Btn_Orange", panel.transform, new Vector2(1f, 1f), new Vector2(12f, 14f), new Vector2(48f, 50f));
+            Picture("Icon", "Icon_Close_White", close.transform, center, new Vector2(0f, 3f), new Vector2(34f, 34f));
+
+            var window = canvas.gameObject.AddComponent<LivesWindow>();
+            Connect(window, "screen", screen.gameObject);
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "lives", AddLivesDisplay(panel, count, timer, panel, 300f, 226f));
+            Connect(window, "coins", coins);
+            Connect(window, "buyButton", AddButton(buy));
+            Connect(window, "price", price);
+            Connect(window, "closeButton", AddButton(close));
+            Connect(window, "economy", GetEconomy());
+            screen.gameObject.SetActive(false);
+            return window;
+        }
+
+        private static BuyWindow AddBuyWindow(Transform canvas)
+        {
+            Vector2 top = new(0.5f, 1f), bottom = new(0.5f, 0f), center = new(0.5f, 0.5f);
+            Image panel = AddWindow("Buy", canvas, new Vector2(310f, 338f), out RectTransform screen);
+            Image picture = Picture("Picture", "Tip_Golden", panel.transform, top, new Vector2(0f, -28f), new Vector2(260f, 156f));
+            Image coinPill = Pill("Coins", "Icon_Coin", panel.transform, bottom, new Vector2(8f, 104f), 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
+            Image buy = PriceButton("Buy Button", "Btn_Orange", "Icon_Plus_White", panel.transform, bottom, new Vector2(0f, 24f), new Vector2(190f, 66f), 34f, Color.white, out PriceTag price);
+            Image close = Picture("Close Button", "Btn_Orange", panel.transform, new Vector2(1f, 1f), new Vector2(12f, 14f), new Vector2(48f, 50f));
+            Picture("Icon", "Icon_Close_White", close.transform, center, new Vector2(0f, 3f), new Vector2(34f, 34f));
+
+            var window = canvas.gameObject.AddComponent<BuyWindow>();
+            Connect(window, "screen", screen.gameObject);
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "picture", picture);
+            Connect(window, "coins", coins);
+            Connect(window, "buyButton", AddButton(buy));
+            Connect(window, "priceTag", price);
+            Connect(window, "closeButton", AddButton(close));
+            screen.gameObject.SetActive(false);
+            return window;
+        }
+
+        // A dark screen that blocks taps, with a cream panel in the middle.
+        private static Image AddWindow(string name, Transform canvas, Vector2 size, out RectTransform screen)
+        {
+            screen = Rect(name + " Screen", canvas);
+            Stretch(screen, 0f, 0f);
+            screen.gameObject.AddComponent<Image>().color = new Color32(0x2A, 0x1C, 0x14, 0x99);
+            return Picture(name + " Panel", "Panel_Cream", screen, new Vector2(0.5f, 0.5f), Vector2.zero, size);
         }
 
         internal static ToggleButton AddToggle(Image back, string iconOn = null, string iconOff = null)

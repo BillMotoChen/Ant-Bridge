@@ -17,6 +17,133 @@ MonoBehaviour:
   turnSpeed: 720
   standScale: 0.78
   bridgeScale: 0.98
+  nextAntScale: 0.55
+  foodMove:
+    duration: 0.35
+    ease: 7
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  foodGrow:
+    duration: 0.4
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  foodGrowInterval: 0.05
+  nextFoodScale: 0.75
+  lift:
+    duration: 0.45
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  liftHeight: 1.1
+  honeySpread:
+    duration: 0.5
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  helpSign: {fileID: 1920268073614849523, guid: 11a1dcd1a93574fff8c6987928610432, type: 3}
+  mysteryAnt: {fileID: 313413593260132930, guid: ba4ab392b181c4b4c94f89f4686bc887, type: 3}
+  mysteryBox: {fileID: 3095512965809192030, guid: bed6f00ae84144711878fea526ee9d07, type: 3}
+  boxFly:
+    duration: 0.4
+    ease: 6
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  boxFlyHeight: 1.8
+  queen: {fileID: 7475634027601209220, guid: e4e4c77b0b7b74ec09ac98ecbafc8033, type: 3}
+  queenHome: {fileID: 3025914113239887237, guid: 17ae869b8f6d9407db9e271a8cd93699, type: 3}
+  queenScale: 1.4
+  queenPlan: {fileID: 6932794332153750201, guid: 7c3ae2f9a0ba14a5fb3c705e61384bad, type: 3}
+  goldenAnt: {fileID: 11400000, guid: 0c4b1a3fba8634623a5d9d40f3fb8fad, type: 2}
+  trayAppear:
+    duration: 0.3
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
+  frog: {fileID: 2027628912775902721, guid: 5fc8988249a6745c1977e68a8ba03658, type: 3}
+  frogWish: {fileID: 6721638648434431047, guid: 6a8e1f453fb3747ef980229491685358, type: 3}
+  feed:
+    duration: 0.25
+    ease: 5
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
   selectedHop: 0.25
   pickUp:
     duration: 0.18
@@ -75,3 +202,4 @@ MonoBehaviour:
     _useFixedUpdate: 0
     _updateType: 0
   winDelay: 0.6
+  stuckDelay: 0.6

@@ -25,6 +25,7 @@ namespace AntBridge
             public readonly Ant[] Ants = new Ant[BoardLayout.SquadSize];
             public readonly Queue<IEnumerator> Steps = new();
             public bool IsActing;
+            public bool IsHidden; // wears boxes
         }
 
         // One bridge on screen.
@@ -34,6 +35,9 @@ namespace AntBridge
             public bool HasHoney;        // the honey is on screen
             public bool IsReady;         // ants are lying down, others may cross
             public bool IsClear = true;  // no ants of an earlier bridge are left here
+            public Frog Frog;            // sits here until it is fed
+            public GameObject FrogWish, FrogWishFood;
+            public int FrogMeals;        // foods it has eaten
             public int Crossing;         // ants that still need this bridge
             public bool RecallRequested; // recall as soon as nobody needs it
         }
@@ -43,7 +47,7 @@ namespace AntBridge
         {
             public QueueBadge Badge;
             public Ant NextAnt;
-            public AntType NextType;
+            public Ant NextLook; // the prefab of NextAnt
         }
 
         // One pile on screen.
@@ -94,6 +98,7 @@ namespace AntBridge
         private readonly List<Transform> slotTrays = new();
         private readonly List<BridgeView> bridges = new();
         private readonly List<LaneQueue> queues = new();
+        private readonly Dictionary<Squad, GameObject> helpSigns = new(); // one for each squad that is still lost
         private readonly List<Vector3> path = new();
         private SquadView[] slotUsers = Array.Empty<SquadView>(); // squads still standing in a slot
         private readonly Stack<BoardRules> history = new(); // states before each move
@@ -103,7 +108,12 @@ namespace AntBridge
         private Squad selected;
         private Vector3 markerScale;
         private int deliveredFood, totalFood;
-        private bool isStuck;
+        private bool isStuck, isFinishing;
+        private Coroutine stuckReport;
+        private bool isTeachingGolden; // the finger shows what the golden ants are for
+        private Ant queen; // only in levels where she moves
+        private Transform queenHome;
+        private QueenPlan queenPlan;
 
         /// <summary>Delivered food, total food.</summary>
         public event Action<int, int> FoodDelivered;
@@ -126,15 +136,64 @@ namespace AntBridge
         public void Load(LevelData levelData)
         {
             level = levelData;
+            isTeachingGolden = false;
             history.Clear();
             Show(new BoardRules(level));
         }
 
+        /// <summary>The player has moved and not won yet, so leaving now means giving up.</summary>
+        public bool IsInProgress => rules != null && !rules.IsWon && (history.Count > 0 || rules.HasGoldenSquad);
+
+        public bool CanUndo => history.Count > 0 && !isFinishing;
+
         /// <summary>Takes back the last move.</summary>
         public void Undo()
         {
-            if (history.Count == 0 || deliveredFood == totalFood) return;
+            if (!CanUndo) return;
             Show(history.Pop());
+        }
+
+        /// <summary>Once in a level, not during the tutorial, and not when the player would stay stuck anyway.</summary>
+        public bool CanCallGoldenSquad
+        {
+            get
+            {
+                if (rules == null || rules.IsWon || rules.HasGoldenSquad || level.Tutorial.Count > 0) return false;
+                if (!isStuck) return true;
+                var helped = new BoardRules(rules);
+                helped.AddGoldenSquad(settings.goldenAnt);
+                return helped.CanStillCarry();
+            }
+        }
+
+        /// <summary>A squad that can build any bridge walks in, with one more slot. Moves made before cannot be taken back.</summary>
+        public void CallGoldenSquad(bool isFirstTime)
+        {
+            if (!CanCallGoldenSquad) return;
+            if (stuckReport != null) StopCoroutine(stuckReport);
+            isStuck = false;
+            isTeachingGolden = isFirstTime;
+            history.Clear();
+            UndoAvailableChanged?.Invoke(false);
+
+            rules.AddGoldenSquad(settings.goldenAnt);
+            int slot = rules.SlotCount - 1;
+            Transform tray = Spawn(slotTray, BoardLayout.SlotTray(slot));
+            slotTrays.Add(tray);
+            Tween.Scale(tray, new TweenSettings<Vector3>(Vector3.zero, tray.localScale, settings.trayAppear));
+
+            Squad squad = rules.SquadInSlot(slot);
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(settings.goldenAnt.AntPrefab, BoardLayout.GoldenEntrance(i), settings.standScale);
+            Array.Resize(ref slotUsers, rules.SlotCount);
+            slotUsers[slot] = view;
+            Act(view, WalkToSlot(view, slot));
+            Select(squad); // the next tap on a bridge uses it
+            SoundMade?.Invoke(SoundId.Rescue);
+
+            if (queen == null) return;
+            WalkTo(queen, BoardLayout.QueenAside, 0f);
+            PlaceMarker(queenPlan.transform, BoardLayout.QueenPlanAside);
         }
 
         // Puts everything where it belongs in this state, without animation.
@@ -149,8 +208,12 @@ namespace AntBridge
             slotTrays.Clear();
             queues.Clear();
             bridges.Clear();
+            helpSigns.Clear();
             selected = null;
-            isStuck = false;
+            isStuck = isFinishing = false;
+            stuckReport = null;
+            queen = null;
+            queenPlan = null;
             rules = state;
             slotUsers = new SquadView[rules.SlotCount];
 
@@ -181,10 +244,18 @@ namespace AntBridge
                     LockMarker = SpawnMarker(lockMarker, BoardLayout.RecallMarker(i))
                 });
                 if (rules.IsGlued(i)) SpawnHoney(i);
+                if (rules.FrogFood(i) != null) SpawnFrog(i);
+            }
+
+            if (level.QueenMoves)
+            {
+                queen = SpawnAnt(settings.queen, rules.HasGoldenSquad ? BoardLayout.QueenAside : BoardLayout.QueenStart, settings.queenScale);
+                queenHome = Spawn(settings.queenHome, BoardLayout.QueenHome(rules.BridgeCount - 1));
+                queenPlan = SpawnMarker(settings.queenPlan.gameObject, rules.HasGoldenSquad ? BoardLayout.QueenPlanAside : BoardLayout.QueenPlan).GetComponent<QueenPlan>();
             }
 
             RefreshMarkers();
-            FoodDelivered?.Invoke(deliveredFood, totalFood);
+            ReportProgress(false);
             UndoAvailableChanged?.Invoke(history.Count > 0);
         }
 
@@ -194,15 +265,19 @@ namespace AntBridge
         // Markers face the camera and sit a little closer to it, so nothing on the board covers them.
         private Transform SpawnMarker(GameObject prefab, Vector3 position)
         {
-            Transform view = boardCamera.transform;
-            return pool.Get(prefab, position - view.forward * 1.5f, view.rotation).transform;
+            Transform marker = pool.Get(prefab, position, boardCamera.transform.rotation).transform;
+            PlaceMarker(marker, position);
+            return marker;
         }
+
+        private void PlaceMarker(Transform marker, Vector3 position) => marker.position = position - boardCamera.transform.forward * 1.5f;
 
         private SquadView SpawnInLane(Squad squad, int lane, int place, float offsetZ)
         {
             SquadView view = AddSquad(squad);
+            view.IsHidden = IsHidden(squad, place);
             for (int i = 0; i < view.Ants.Length; i++)
-                view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InLane(lane, place, i) + Vector3.forward * offsetZ, settings.standScale);
+                view.Ants[i] = SpawnAnt(LookInLane(squad, place), BoardLayout.InLane(lane, place, i) + Vector3.forward * offsetZ, settings.standScale);
             return view;
         }
 
@@ -214,6 +289,9 @@ namespace AntBridge
             return SpawnInLane(squad, lane, place, offset);
         }
 
+        private static bool IsHidden(Squad squad, int place) => squad.IsMystery && place > 0;
+        private Ant LookInLane(Squad squad, int place) => IsHidden(squad, place) ? settings.mysteryAnt : squad.Type.AntPrefab;
+
         private int VisibleSquads(int lane) => Mathf.Min(rules.SquadsInLane(lane), BoardLayout.VisibleSquads);
 
         private void RefreshQueue(int lane)
@@ -223,17 +301,17 @@ namespace AntBridge
             queue.Badge.gameObject.SetActive(waiting > 0);
             if (waiting > 0) queue.Badge.SetCount(waiting);
 
-            AntType next = waiting > 0 ? rules.SquadInLane(lane, BoardLayout.VisibleSquads).Type : null;
-            if (next == queue.NextType) return;
+            Ant next = waiting > 0 ? LookInLane(rules.SquadInLane(lane, BoardLayout.VisibleSquads), BoardLayout.VisibleSquads) : null;
+            if (next == queue.NextLook) return;
             if (queue.NextAnt != null) pool.Release(queue.NextAnt.gameObject);
-            queue.NextType = next;
+            queue.NextLook = next;
             queue.NextAnt = next != null ? SpawnAnt(next, BoardLayout.NextAnt(lane), settings.nextAntScale) : null;
         }
 
         private SquadView SpawnInSlot(Squad squad, int slot)
         {
             SquadView view = AddSquad(squad);
-            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InSlot(slot, i), settings.standScale);
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(squad.Type.AntPrefab, BoardLayout.InSlot(slot, i), settings.standScale);
             return view;
         }
 
@@ -242,7 +320,7 @@ namespace AntBridge
             SquadView view = AddSquad(squad);
             for (int i = 0; i < view.Ants.Length; i++)
             {
-                view.Ants[i] = SpawnAnt(squad.Type, BoardLayout.InBridge(bridge, i), settings.standScale);
+                view.Ants[i] = SpawnAnt(squad.Type.AntPrefab, BoardLayout.InBridge(bridge, i), settings.standScale);
                 view.Ants[i].LieDownAtOnce();
             }
         }
@@ -254,9 +332,9 @@ namespace AntBridge
             return view;
         }
 
-        private Ant SpawnAnt(AntType type, Vector3 position, float size)
+        private Ant SpawnAnt(Ant prefab, Vector3 position, float size)
         {
-            Ant ant = pool.Get(type.AntPrefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
+            Ant ant = pool.Get(prefab.gameObject, position, Quaternion.identity).GetComponent<Ant>();
             ant.Setup(settings, position, size);
             return ant;
         }
@@ -266,6 +344,7 @@ namespace AntBridge
             Vector3 center = BoardLayout.Island(index);
             Spawn(island, center);
             if (data.decoration != null) Spawn(data.decoration, center);
+            if (rules.LostSquad(index) != null) SpawnLostSquad(rules.LostSquad(index), index);
 
             for (int line = 0; line < data.foodLines.Count; line++)
             {
@@ -302,6 +381,32 @@ namespace AntBridge
             }
         }
 
+        private void SpawnLostSquad(Squad squad, int islandIndex)
+        {
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++)
+            {
+                view.Ants[i] = SpawnAnt(squad.Type.AntPrefab, BoardLayout.InLostSquad(islandIndex, i), settings.standScale);
+                view.Ants[i].Jump();
+            }
+
+            helpSigns.Add(squad, Spawn(settings.helpSign, BoardLayout.HelpSign(islandIndex)).gameObject);
+        }
+
+        private void SpawnFrog(int bridge)
+        {
+            BridgeView view = bridges[bridge];
+            view.Frog = Spawn(settings.frog.gameObject, BoardLayout.BridgeMarker(bridge)).GetComponent<Frog>();
+            view.Frog.Setup();
+            view.FrogWish = SpawnMarker(settings.frogWish, BoardLayout.FrogWish(bridge)).gameObject;
+
+            GameObject prefab = rules.FrogFood(bridge).Prefab;
+            Transform food = SpawnMarker(prefab, BoardLayout.FrogWish(bridge) - boardCamera.transform.forward); // in front of the bubble
+            food.rotation = prefab.transform.rotation;
+            food.localScale *= settings.nextFoodScale;
+            view.FrogWishFood = food.gameObject;
+        }
+
         private PileView SpawnPile(int islandIndex, int line, int pile, int place)
         {
             FoodType type = PilesOf(islandIndex, line)[pile];
@@ -319,7 +424,7 @@ namespace AntBridge
             Vector3 center = BoardLayout.HugeFood(islandIndex, line, level.Islands[islandIndex].foodLines.Count);
             view.NeededBadge = SpawnMarker(queueBadge.gameObject, BoardLayout.NeededBadge(center)).gameObject;
             view.NeededBadge.GetComponent<QueueBadge>().SetNeeded(type.SquadsNeeded);
-            view.NeededAnt = SpawnAnt(type.Carrier, BoardLayout.NeededAnt(center), settings.nextAntScale).gameObject;
+            view.NeededAnt = SpawnAnt(type.Carrier.AntPrefab, BoardLayout.NeededAnt(center), settings.nextAntScale).gameObject;
         }
 
         private List<FoodType> PilesOf(int islandIndex, int line) => level.Islands[islandIndex].foodLines[line].piles;
@@ -440,7 +545,7 @@ namespace AntBridge
         {
             point = default;
             LevelData.TutorialStep step = rules != null && !rules.IsWon ? CurrentStep : null;
-            if (step == null) return false;
+            if (step == null) return TryGetGoldenHint(out point) || TryGetQueenHint(out point);
 
             switch (step.target)
             {
@@ -457,6 +562,47 @@ namespace AntBridge
                     point = isChosen ? bridges[step.index].Marker.position : BoardLayout.SlotTapPoint(FindSlotOf(step.squad));
                     return true;
             }
+        }
+
+        // The first golden squad waits: point at the next bridge it can build.
+        private bool TryGetGoldenHint(out Vector3 point)
+        {
+            point = default;
+            if (!isTeachingGolden || rules.IsWon) return false;
+            int slot = rules.FindGolden();
+            int bridge = rules.ReachableIslands;
+            if (slot < 0 || bridge >= rules.BridgeCount || !rules.CanBuild(slot, bridge)) return false;
+            point = rules.SquadInSlot(slot) == selected ? bridges[bridge].Marker.position : BoardLayout.SlotTapPoint(slot);
+            return true;
+        }
+
+        // All food is home but the queen cannot cross yet: point at the next tap that builds the missing bridge.
+        private bool TryGetQueenHint(out Vector3 point)
+        {
+            point = default;
+            if (queen == null || rules.IsWon || isStuck || deliveredFood < totalFood) return false;
+
+            if (FindBuilderSlot() >= 0)
+            {
+                point = bridges[rules.ReachableIslands].Marker.position;
+                return true;
+            }
+
+            for (int i = 0; i < rules.SlotCount; i++)
+            {
+                if (rules.SquadInSlot(i) == null) continue;
+                point = BoardLayout.SlotTapPoint(i);
+                return true;
+            }
+
+            for (int i = 0; i < rules.LaneCount; i++)
+            {
+                if (rules.SquadsInLane(i) == 0) continue;
+                point = BoardLayout.LaneTapPoint(i);
+                return true;
+            }
+
+            return false;
         }
 
         private int FindSlotOf(AntType type)
@@ -488,6 +634,13 @@ namespace AntBridge
                     return;
                 }
 
+                if (bridges[i].Frog != null && BoardLayout.IsNear(ray, bridges[i].Frog.transform.position, MarkerRadius))
+                {
+                    bridges[i].Frog.Bounce();
+                    SoundMade?.Invoke(SoundId.NotAllowed);
+                    return;
+                }
+
                 if (bridges[i].RecallMarker.gameObject.activeSelf && BoardLayout.IsNear(ray, bridges[i].RecallMarker.position, RecallRadius))
                 {
                     RequestRecall(i);
@@ -500,6 +653,12 @@ namespace AntBridge
                     SoundMade?.Invoke(SoundId.NotAllowed);
                     return;
                 }
+            }
+
+            if (rules.HasGoldenSquad && BoardLayout.IsOnExtraSlot(ray))
+            {
+                TrySelect(rules.SlotCount - 1);
+                return;
             }
 
             if (!BoardLayout.TryGetTray(ray, out int column, out bool isLane)) return;
@@ -528,6 +687,12 @@ namespace AntBridge
             {
                 Squad next = rules.SquadInLane(lane, place);
                 if (!squads.TryGetValue(next, out SquadView view)) view = SpawnBelowScreen(next, lane, place);
+                if (view.IsHidden && !IsHidden(next, place))
+                {
+                    view.IsHidden = false;
+                    Act(view, Reveal(view, next));
+                }
+
                 Act(view, WalkToLanePlace(view, lane, place));
             }
 
@@ -584,7 +749,7 @@ namespace AntBridge
         private void RequestRecall(int bridge)
         {
             if (!IsAllowed(LevelData.TapTarget.RecallButton, bridge)) return;
-            if (FindFreeSlot() < 0) ShakeSlots();
+            if (FindFreeSlot() < 0 && !rules.CanSwap(bridge)) ShakeSlots();
             else
             {
                 bridges[bridge].RecallRequested = true;
@@ -596,21 +761,32 @@ namespace AntBridge
         {
             bridges[bridge].RecallRequested = false;
             int slot = FindFreeSlot();
-            if (slot < 0 || !rules.CanRecall(bridge, slot))
+            bool isSwap = slot < 0 && rules.CanSwap(bridge);
+            if (isSwap) slot = rules.FindGolden();
+            else if (slot < 0 || !rules.CanRecall(bridge, slot))
             {
                 ShakeSlots();
                 return;
             }
 
             SquadView squad = squads[rules.SquadInBridge(bridge)];
+            SquadView golden = isSwap ? squads[rules.SquadInSlot(slot)] : null;
+            if (isSwap) Select(null);
             Remember();
-            rules.Recall(bridge, slot);
+            if (isSwap) rules.Swap(bridge);
+            else rules.Recall(bridge, slot);
             SoundMade?.Invoke(SoundId.Recall);
             bridges[bridge].IsReady = false;
             bridges[bridge].IsClear = false;
             slotUsers[slot] = squad;
             ReserveBridges(bridge);
             Act(squad, LeaveBridge(squad, bridge, slot));
+            if (isSwap)
+            {
+                ReserveBridges(bridge);
+                Act(golden, BecomeBridge(golden, bridge));
+            }
+
             ShowResult();
         }
 
@@ -656,6 +832,15 @@ namespace AntBridge
 
         private void ShowResult()
         {
+            // Rescues come first: a rescued squad may already have been sent to its food.
+            foreach (Rescue rescue in rules.Rescues)
+            {
+                ReserveBridges(rescue.Island + 1);
+                SquadView squad = squads[rescue.Squad];
+                slotUsers[rescue.Slot] = squad;
+                Act(squad, WalkFromIsland(squad, rescue));
+            }
+
             foreach (Haul haul in rules.Hauls)
             {
                 if (selected != null && (haul.Squad == selected || haul.Helper == selected)) Select(null);
@@ -679,9 +864,10 @@ namespace AntBridge
                 if (rules.IsGlued(i)) bridges[i].RecallRequested = false;
 
             RefreshMarkers();
+            FinishIfWon();
             if (rules.IsWon || rules.CanStillCarry()) return;
             isStuck = true;
-            StartCoroutine(ReportStuck());
+            stuckReport = StartCoroutine(ReportStuck());
         }
 
         // Lets every ant finish first, so the player can see why nothing works anymore.
@@ -705,7 +891,8 @@ namespace AntBridge
             for (int i = 0; i < bridges.Count; i++)
             {
                 bool isBuilt = rules.SquadInBridge(i) != null;
-                bridges[i].Marker.gameObject.SetActive(!isBuilt && rules.CanReachBridge(i));
+                bridges[i].Marker.gameObject.SetActive(!isBuilt && rules.CanReachBridge(i) && bridges[i].Frog == null);
+                if (queenPlan != null) queenPlan.ShowBridge(i, isBuilt);
                 bridges[i].RecallMarker.gameObject.SetActive(isBuilt && bridges[i].IsReady && rules.CanReachBridge(i) && !rules.IsWon && !rules.IsGlued(i));
                 bridges[i].LockMarker.gameObject.SetActive(rules.IsGlued(i));
             }
@@ -756,6 +943,33 @@ namespace AntBridge
         {
             for (int i = 0; i < squad.Ants.Length; i++) WalkTo(squad.Ants[i], BoardLayout.InLane(lane, place, i), 0f);
             yield return WaitForArrival(squad);
+        }
+
+        // The boxes fly off and the real ants stand there.
+        private IEnumerator Reveal(SquadView view, Squad squad)
+        {
+            SoundMade?.Invoke(SoundId.Reveal);
+            var boxes = new Transform[view.Ants.Length];
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                Vector3 ground = view.Ants[i].transform.position;
+                pool.Release(view.Ants[i].gameObject);
+                view.Ants[i] = SpawnAnt(squad.Type.AntPrefab, ground, settings.standScale);
+
+                boxes[i] = Spawn(settings.mysteryBox, ground + Vector3.up * settings.standScale);
+                boxes[i].localScale *= settings.standScale;
+                Tween.Position(boxes[i], new TweenSettings<Vector3>(boxes[i].position + new Vector3(0f, 1f, 1f) * settings.boxFlyHeight, settings.boxFly));
+                Tween.Scale(boxes[i], new TweenSettings<Vector3>(Vector3.zero, settings.boxFly));
+            }
+
+            StartCoroutine(RemoveBoxes(boxes)); // the squad does not wait for them
+            yield break;
+        }
+
+        private IEnumerator RemoveBoxes(Transform[] boxes)
+        {
+            yield return new WaitForSeconds(settings.boxFly.duration);
+            foreach (Transform box in boxes) pool.Release(box.gameObject);
         }
 
         private IEnumerator WalkToSlot(SquadView squad, int slot)
@@ -832,6 +1046,27 @@ namespace AntBridge
             yield return WalkToSlot(squad, slot);
         }
 
+        // A lost squad leaves its island as soon as the bridges are ready.
+        private IEnumerator WalkFromIsland(SquadView squad, Rescue rescue)
+        {
+            int bridgeCount = rescue.Island + 1;
+            yield return WaitForBridges(bridgeCount);
+
+            SoundMade?.Invoke(SoundId.Rescue);
+            pool.Release(helpSigns[rescue.Squad]);
+            helpSigns.Remove(rescue.Squad);
+            for (int i = 0; i < squad.Ants.Length; i++)
+            {
+                path.Clear();
+                BoardLayout.AddWayBack(path, bridgeCount);
+                squad.Ants[i].Walk(path, i * settings.antInterval);
+            }
+
+            yield return WaitForArrival(squad);
+            for (int i = 0; i < squad.Ants.Length; i++) FinishCrossing(bridgeCount);
+            yield return WalkToSlot(squad, rescue.Slot);
+        }
+
         private IEnumerator CarryHome(SquadView squad, Haul haul)
         {
             yield return WaitForBridges(haul.Island + 1);
@@ -856,9 +1091,11 @@ namespace AntBridge
             GameObject food = piles[PileKey(haul.Island, haul.Line, haul.Pile)].Foods[order];
             ant.PickUp(food.transform);
             OnPickedUp(haul);
+            bool isForFrog = haul.FrogBridge >= 0;
+            if (isForFrog) yield return FeedFrog(ant, food, haul.FrogBridge, order);
             path.Clear();
             BoardLayout.AddWayBack(path, bridgeCount);
-            ant.Walk(path, settings.pickUp.duration);
+            ant.Walk(path, isForFrog ? 0f : settings.pickUp.duration);
             while (ant.IsWalking) yield return null;
             FinishCrossing(bridgeCount);
             if (PilesOf(haul.Island, haul.Line)[haul.Pile].GluesBridges) SpreadHoney(bridgeCount);
@@ -870,23 +1107,109 @@ namespace AntBridge
 
             ant.Shrink();
             while (!ant.IsGone) yield return null;
-            pool.Release(food);
             pool.Release(ant.gameObject);
-            yield return Deliver(1);
+            if (isForFrog) yield break; // the frog has the food already
+            pool.Release(food);
+            Deliver(1);
         }
 
-        private IEnumerator Deliver(int food)
+        // One ant brings its food to the frog. The last one makes it leave.
+        private IEnumerator FeedFrog(Ant ant, GameObject food, int bridge, int order)
+        {
+            Frog frog = bridges[bridge].Frog;
+            path.Clear();
+            path.Add(BoardLayout.FrogFront(bridge, order) + Vector3.back * 2.2f); // the free middle of the island first
+            path.Add(BoardLayout.FrogFront(bridge, order));
+            ant.Walk(path, settings.pickUp.duration);
+            while (ant.IsWalking) yield return null;
+
+            Transform item = ant.PutDown(transform);
+            Tween.Position(item, new TweenSettings<Vector3>(BoardLayout.FrogMouth(bridge), settings.feed));
+            Tween.Scale(item, new TweenSettings<Vector3>(item.localScale * 0.3f, settings.feed));
+            yield return new WaitForSeconds(settings.feed.duration);
+            pool.Release(food);
+            frog.Bounce();
+            SoundMade?.Invoke(SoundId.Eat);
+            CountFood(1);
+            if (++bridges[bridge].FrogMeals == BoardLayout.SquadSize) StartCoroutine(FrogLeaves(bridge));
+        }
+
+        private IEnumerator FrogLeaves(int bridge)
+        {
+            BridgeView view = bridges[bridge];
+            pool.Release(view.FrogWish);
+            pool.Release(view.FrogWishFood);
+            yield return new WaitForSeconds(settings.feed.duration);
+            SoundMade?.Invoke(SoundId.Frog);
+            view.Frog.Leave();
+            while (!view.Frog.IsGone) yield return null;
+            pool.Release(view.Frog.gameObject);
+            view.Frog = null;
+            RefreshMarkers();
+        }
+
+        private void Deliver(int food)
         {
             Tween.CompleteAll(onTarget: house);
             Tween.PunchScale(house, settings.houseBounce);
             SoundMade?.Invoke(SoundId.Deliver);
+            CountFood(food);
+        }
 
+        private void CountFood(int food)
+        {
             deliveredFood += food;
-            FoodDelivered?.Invoke(deliveredFood, totalFood);
-            if (deliveredFood < totalFood) yield break;
+            ReportProgress(false);
+            FinishIfWon();
+        }
 
+        // The queen's trip counts like one more pile, so the bar is not full before she is home.
+        private void ReportProgress(bool isQueenHome)
+        {
+            int queenShare = level.QueenMoves ? BoardLayout.SquadSize : 0;
+            FoodDelivered?.Invoke(deliveredFood + (isQueenHome ? queenShare : 0), totalFood + queenShare);
+            if (queen != null && !isQueenHome && deliveredFood == totalFood) queen.Jump(); // it is her turn
+        }
+
+        // Called after the last food and after each move, because the queen may still wait for a bridge.
+        private void FinishIfWon()
+        {
+            if (isFinishing || !rules.IsWon || deliveredFood < totalFood) return;
+            isFinishing = true;
+            UndoAvailableChanged?.Invoke(false);
+            StartCoroutine(Finish());
+        }
+
+        private IEnumerator Finish()
+        {
+            if (queen != null) yield return MoveQueen();
             yield return new WaitForSeconds(settings.winDelay);
             LevelCompleted?.Invoke();
+        }
+
+        private IEnumerator MoveQueen()
+        {
+            yield return WaitForBridges(rules.BridgeCount);
+
+            SoundMade?.Invoke(SoundId.Rescue);
+            for (int i = 0; i < rules.SlotCount; i++)
+            {
+                if (rules.SquadInSlot(i) == null) continue;
+                foreach (Ant ant in squads[rules.SquadInSlot(i)].Ants)
+                    if (!ant.IsWalking) ant.Jump();
+            }
+
+            pool.Release(queenPlan.gameObject);
+            path.Clear();
+            BoardLayout.AddQueensWay(path, rules.BridgeCount);
+            queen.Walk(path, 0f);
+            while (queen.IsWalking) yield return null;
+            queen.Shrink();
+            while (!queen.IsGone) yield return null;
+
+            Tween.PunchScale(queenHome, settings.houseBounce);
+            SoundMade?.Invoke(SoundId.Deliver);
+            ReportProgress(true);
         }
 
         // ---------- Huge food ----------
@@ -974,7 +1297,7 @@ namespace AntBridge
 
             pool.Release(food.gameObject);
             foreach (Ant ant in crew) pool.Release(ant.gameObject);
-            yield return Deliver(crew.Count);
+            Deliver(crew.Count);
         }
 
         // Keeps the food over the middle of the crew until everybody has arrived.

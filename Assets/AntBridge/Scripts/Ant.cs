@@ -18,6 +18,7 @@ namespace AntBridge
         private static readonly int Walking = Animator.StringToHash("Walk");
         private static readonly int CarryWalk = Animator.StringToHash("CarryWalk");
         private static readonly int Bridge = Animator.StringToHash("Bridge");
+        private static readonly int Cheer = Animator.StringToHash("Cheer");
 
         [SerializeField] private Animator animator;
         [SerializeField] private Transform carrySocket;
@@ -28,7 +29,7 @@ namespace AntBridge
         private Vector3 ground;
         private int nextPoint, animationState;
         private bool isCarrying;
-        private float delay, yaw, targetYaw, lean, targetLean, scale, targetScale, hopTime;
+        private float delay, yaw, targetYaw, lean, targetLean, standScale, scale, targetScale, hopTime;
 
         public bool IsWalking => nextPoint < points.Count;
         public bool IsSelected { get; set; }
@@ -47,7 +48,7 @@ namespace AntBridge
             IsSelected = false;
             yaw = targetYaw = 180f;
             lean = targetLean = StandLean;
-            scale = targetScale = size;
+            standScale = scale = targetScale = size;
             animationState = Idle;
             animator.Play(Idle, 0, Random.value); // a random start keeps ants from moving in unison
             ApplyPose();
@@ -69,6 +70,9 @@ namespace AntBridge
             Play(Bridge);
         }
 
+        /// <summary>Jumps with its arms up until it starts to walk.</summary>
+        public void Jump() => Play(Cheer);
+
         /// <summary>Puts the ant straight into the lying pose, without moving there first.</summary>
         public void LieDownAtOnce()
         {
@@ -84,6 +88,17 @@ namespace AntBridge
             food.SetParent(carrySocket, true);
             Tween.LocalPosition(food, new TweenSettings<Vector3>(Vector3.zero, settings.pickUp));
             RaiseArms();
+        }
+
+        /// <summary>Lets go of the food. It stays where it is, as a child of the given object.</summary>
+        public Transform PutDown(Transform newParent)
+        {
+            Transform item = food;
+            item.SetParent(newParent, true);
+            food = null;
+            isCarrying = false;
+            Play(Idle);
+            return item;
         }
 
         /// <summary>Carries something that several ants hold together, so it is not attached to this ant.</summary>
@@ -114,7 +129,7 @@ namespace AntBridge
             }
 
             targetLean = StandLean;
-            targetScale = settings.standScale;
+            targetScale = standScale;
             Play(isCarrying ? CarryWalk : Walking);
 
             float distance = settings.walkSpeed * time;

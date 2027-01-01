@@ -14,8 +14,8 @@ namespace AntBridge.EditorTools
     {
         private const string Fonts = "Assets/AntBridge/Art/Fonts/";
         private const string TextTablePath = "Assets/AntBridge/Data/TextTable.asset";
-        private const int CharacterSize = 72;
-        private const int Padding = 8;
+        private const int CharacterSize = 56;
+        private const int Padding = 6;
         private const int AtlasSize = 1024;
 
         /// <summary>Each language in its own words, in the order of the Language enum.</summary>

@@ -29,6 +29,9 @@ namespace AntBridge
         private static readonly Vector3 DoorFront = new(2.1f, ShoreHeight, -3.45f);
         private static readonly Vector3 Door = new(3.15f, ShoreHeight, -3.5f);
 
+        private static readonly Vector3 ExtraSlot = new(-3.05f, ShoreHeight, -2.4f); // the fourth slot, for the golden ants
+        private const int SlotsInRow = 3;
+
         private static float ColumnX(int column) => (column - 1) * ColumnWidth;
 
         public const float HugeFoodSide = 1.35f; // ants walk around a huge food at this distance
@@ -37,12 +40,21 @@ namespace AntBridge
         private static Vector3 InGroup(int index, float width, float depth) =>
             new((index % 3 - 1) * width, 0f, index < 3 ? -depth : depth);
 
-        public static Vector3 SlotTray(int slot) => new(ColumnX(slot), ShoreHeight, SlotZ);
+        public static Vector3 SlotTray(int slot) => slot < SlotsInRow ? new Vector3(ColumnX(slot), ShoreHeight, SlotZ) : ExtraSlot;
         public static Vector3 LaneTray(int lane) => new(ColumnX(lane), ShoreHeight, LaneZ);
         public static Vector3 Island(int island) => new(0f, 0f, FirstIslandZ + island * IslandStep);
 
         public static Vector3 InSlot(int slot, int ant) =>
-            new Vector3(ColumnX(slot), TrayFloor, SlotZ - 0.2f) + InGroup(ant, 0.86f, 0.45f);
+            SlotMiddle(slot) + InGroup(ant, 0.86f, 0.45f);
+
+        private static Vector3 SlotMiddle(int slot)
+        {
+            Vector3 tray = SlotTray(slot);
+            return new Vector3(tray.x, TrayFloor, tray.z - 0.2f);
+        }
+
+        /// <summary>The golden ants walk in from the left, outside the screen.</summary>
+        public static Vector3 GoldenEntrance(int ant) => new Vector3(-8.5f, ShoreHeight, ExtraSlot.z - 0.2f) + InGroup(ant, 0.86f, 0.45f);
 
         public static Vector3 InLane(int lane, int place, int ant) =>
             new Vector3(ColumnX(lane), TrayFloor, -7.37f - place * 1.86f) + InGroup(ant, 0.86f, 0.45f);
@@ -58,6 +70,31 @@ namespace AntBridge
         public static Vector3 FoodPile(int island, int line, int lineCount, int pile, int pileCount, int food) =>
             Island(island) + InGroup(food, 0.8f, 0.38f) + new Vector3(FoodLineX(line, lineCount), GrassHeight,
                 pileCount == 1 ? 0.37f : Mathf.Lerp(-0.85f, 0.9f, pile / (pileCount - 1f)));
+
+        /// <summary>Where an ant of a lost squad stands: the middle of the island, between two food lines.</summary>
+        public static Vector3 InLostSquad(int island, int ant) =>
+            Island(island) + new Vector3(0f, GrassHeight, 0.4f) + InGroup(ant, 0.86f, 0.45f);
+
+        public static Vector3 HelpSign(int island) => Island(island) + new Vector3(0f, GrassHeight, 0f);
+
+        /// <summary>The queen waits on the left side of the shore. Her new house is on the right side of the last island.</summary>
+        public static readonly Vector3 QueenStart = new(-3.3f, ShoreHeight, -2.4f);
+        public static readonly Vector3 QueenPlan = new(-1.15f, ShoreHeight + 1.2f, -2.5f); // her speech bubble
+        /// <summary>She steps aside when the golden ants need her place.</summary>
+        public static readonly Vector3 QueenAside = new(-0.9f, ShoreHeight, -2.4f);
+        public static readonly Vector3 QueenPlanAside = QueenPlan + QueenAside - QueenStart;
+        public static Vector3 QueenHome(int island) => Island(island) + new Vector3(3.3f, GrassHeight, -0.45f);
+
+        /// <summary>Adds the queen's way over the middle of all bridges to the door of her new house.</summary>
+        public static void AddQueensWay(List<Vector3> path, int bridgeCount)
+        {
+            int first = path.Count;
+            AddWayOut(path, bridgeCount);
+            for (int i = first; i < path.Count; i++) path[i] += Vector3.right * WalkSide;
+            Vector3 home = QueenHome(bridgeCount - 1);
+            path.Add(home + new Vector3(-1.3f, 0f, -0.75f));
+            path.Add(home + new Vector3(-0.25f, 0f, -0.8f));
+        }
 
         /// <summary>Where a huge food stands: near the front, so its top stays below the level title.</summary>
         public static Vector3 HugeFood(int island, int line, int lineCount) =>
@@ -88,7 +125,7 @@ namespace AntBridge
 
         /// <summary>Where the tutorial finger points: the middle of a squad.</summary>
         public static Vector3 LaneTapPoint(int lane) => new(ColumnX(lane), TrayFloor + 0.4f, -7.37f);
-        public static Vector3 SlotTapPoint(int slot) => new(ColumnX(slot), TrayFloor + 0.4f, SlotZ - 0.2f);
+        public static Vector3 SlotTapPoint(int slot) => SlotMiddle(slot) + Vector3.up * 0.4f;
 
         // The land edge where a bridge starts.
         private static float NearEdge(int bridge) =>
@@ -102,6 +139,14 @@ namespace AntBridge
 
         public static Vector3 BridgeMarker(int bridge) => new(0f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
         public static Vector3 RecallMarker(int bridge) => new(1.45f, 0.1f, NearEdge(bridge) + WaterGap * 0.5f);
+
+        /// <summary>What a frog wants, next to it.</summary>
+        public static Vector3 FrogWish(int bridge) => BridgeMarker(bridge) + new Vector3(1.6f, 0.4f, 0.6f);
+
+        /// <summary>Where the ants stand to feed a frog.</summary>
+        public static Vector3 FrogFront(int bridge, int ant) =>
+            new((ant % 3 - 1) * 0.75f, LandHeight(bridge), NearEdge(bridge) - 0.5f - ant / 3 * 0.6f);
+        public static Vector3 FrogMouth(int bridge) => BridgeMarker(bridge) + new Vector3(0f, 0.9f, -0.5f);
 
         /// <summary>Where the honey of a glued bridge lies.</summary>
         public static Vector3 Honey(int bridge) => new(0f, 0f, NearEdge(bridge));
@@ -169,6 +214,12 @@ namespace AntBridge
             column = Mathf.RoundToInt(point.x / ColumnWidth) + 1;
             isLane = point.z < SlotLaneBorder;
             return column is >= 0 and <= 2 && point.z > LaneZ - 2.2f && point.z < SlotZ + 1.6f;
+        }
+
+        public static bool IsOnExtraSlot(Ray ray)
+        {
+            Vector3 offset = OnPlane(ray, TrayFloor) - ExtraSlot;
+            return Mathf.Abs(offset.x) < 1.4f && Mathf.Abs(offset.z) < 1.05f;
         }
 
         public static bool IsNear(Ray ray, Vector3 target, float radius)

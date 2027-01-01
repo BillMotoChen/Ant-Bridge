@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>A finger that points at the next thing to tap. The level data decides what that is.</summary>
+    /// <summary>A finger that points at the next thing to tap: a button, or what the level data says.</summary>
     public class TutorialHand : MonoBehaviour
     {
         [SerializeField] private LevelBoard board;
@@ -20,11 +20,17 @@ namespace AntBridge
         private Vector3 target;
         private float waited;
 
+        /// <summary>A button to point at from above. It comes before everything on the board. Null for none.</summary>
+        public RectTransform Button { get; set; }
+
         private void Awake() => hand.gameObject.SetActive(false);
 
         private void LateUpdate()
         {
-            bool hasTarget = board.TryGetTutorialPoint(out Vector3 point);
+            Vector3 point;
+            bool hasTarget = true;
+            if (Button != null) point = Button.TransformPoint(new Vector3(Button.rect.center.x, Button.rect.yMax));
+            else hasTarget = board.TryGetTutorialPoint(out point);
             if (!hasTarget || point != target)
             {
                 Hide();
@@ -35,7 +41,8 @@ namespace AntBridge
 
             waited += Time.deltaTime;
             if (waited < delay) return;
-            hand.position = (Vector2)boardCamera.WorldToScreenPoint(target); // overlay canvas: position = pixels
+            hand.position = Button != null ? target : (Vector2)boardCamera.WorldToScreenPoint(target); // overlay canvas: position = pixels
+            hand.localRotation = Quaternion.Euler(0f, 0f, Button != null ? 180f : 0f);
             if (hand.gameObject.activeSelf) return;
             hand.gameObject.SetActive(true);
             Tween.Scale(hand, press);

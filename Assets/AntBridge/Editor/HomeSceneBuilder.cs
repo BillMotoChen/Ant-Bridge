@@ -106,7 +106,24 @@ namespace AntBridge.EditorTools
             RectTransform playArea = Rect("Play Area", safe);
             Stretch(playArea, 190f, BarHeight + 132f);
 
-            // The top left corner stays free for hearts and coins.
+            // Lives with a plus, then coins. Tapping the lives opens their window.
+            var topLeft = new Vector2(0f, 1f);
+            // The coins move closer when the lives are full and need no countdown.
+            RectTransform pills = Rect("Lives And Coins", safe);
+            Place(pills, topLeft, new Vector2(20f, -15f), new Vector2(260f, 34f));
+            var pillLayout = pills.gameObject.AddComponent<HorizontalLayoutGroup>();
+            pillLayout.spacing = 18f * UiScale;
+            pillLayout.childControlWidth = pillLayout.childControlHeight = false;
+            pillLayout.childForceExpandWidth = pillLayout.childForceExpandHeight = false;
+            Image livesPill = Pill("Lives", "Icon_Heart", pills, topLeft, Vector2.zero, 138f);
+            TMP_Text livesLabel = PillLabel("5", livesPill.transform, 18f, 32f);
+            TMP_Text timerLabel = PillLabel("6:59", livesPill.transform, 52f, 50f, 15f);
+            Image plus = Picture("Plus", "Btn_Green", livesPill.transform, new Vector2(1f, 0.5f), new Vector2(-4f, 0f), new Vector2(26f, 28f));
+            plus.pixelsPerUnitMultiplier *= 2f; // rounder corners for a small button
+            Picture("Icon", "Icon_Plus_White", plus.transform, center, new Vector2(0f, 1.5f), new Vector2(18f, 18f));
+            LivesDisplay lives = AddLivesDisplay(livesPill, livesLabel, timerLabel, livesPill, 92f);
+            Image coinPill = Pill("Coins", "Icon_Coin", pills, topLeft, Vector2.zero, 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
             Button settings = AddButton(IconButton("Settings Button", "Icon_Gear", safe, topRight, new Vector2(-14f, -10f), new Vector2(44f, 46f)));
             Picture("Logo", "Logo", safe, top, new Vector2(0f, -58f), new Vector2(260f, 130f));
 
@@ -148,6 +165,11 @@ namespace AntBridge.EditorTools
             Connect(flow, "settingsButton", settings);
             Connect(flow, "settings", BuildSettings(canvas));
             Connect(flow, "playButton", AddButton(play));
+            Connect(flow, "economy", GetEconomy());
+            Connect(flow, "lives", lives);
+            Connect(flow, "coins", coins);
+            Connect(flow, "livesButton", AddButton(livesPill));
+            Connect(flow, "livesWindow", AddLivesWindow(canvas));
             Connect(flow, "comingSoon", toast.gameObject.AddComponent<Toast>());
             var data = new SerializedObject(flow);
             SerializedProperty list = data.FindProperty("comingSoonButtons");
