@@ -109,6 +109,7 @@ namespace AntBridge
         private Vector3 markerScale;
         private int deliveredFood, totalFood;
         private bool isStuck, isFinishing;
+        private Coroutine stuckReport;
         private Ant queen; // only in levels where she moves
         private Transform queenHome;
         private QueenPlan queenPlan;
@@ -138,11 +139,58 @@ namespace AntBridge
             Show(new BoardRules(level));
         }
 
+        /// <summary>The player has moved and not won yet, so leaving now means giving up.</summary>
+        public bool IsInProgress => rules != null && !rules.IsWon && (history.Count > 0 || rules.HasGoldenSquad);
+
+        public bool CanUndo => history.Count > 0 && !isFinishing;
+
         /// <summary>Takes back the last move.</summary>
         public void Undo()
         {
-            if (history.Count == 0 || isFinishing) return;
+            if (!CanUndo) return;
             Show(history.Pop());
+        }
+
+        /// <summary>Once in a level, not during the tutorial, and not when the player would stay stuck anyway.</summary>
+        public bool CanCallGoldenSquad
+        {
+            get
+            {
+                if (rules == null || rules.IsWon || rules.HasGoldenSquad || level.Tutorial.Count > 0) return false;
+                if (!isStuck) return true;
+                var helped = new BoardRules(rules);
+                helped.AddGoldenSquad(settings.goldenAnt);
+                return helped.CanStillCarry();
+            }
+        }
+
+        /// <summary>A squad that can build any bridge walks in, with one more slot. Moves made before cannot be taken back.</summary>
+        public void CallGoldenSquad()
+        {
+            if (!CanCallGoldenSquad) return;
+            if (stuckReport != null) StopCoroutine(stuckReport);
+            isStuck = false;
+            history.Clear();
+            UndoAvailableChanged?.Invoke(false);
+
+            rules.AddGoldenSquad(settings.goldenAnt);
+            int slot = rules.SlotCount - 1;
+            Transform tray = Spawn(slotTray, BoardLayout.SlotTray(slot));
+            slotTrays.Add(tray);
+            Tween.Scale(tray, new TweenSettings<Vector3>(Vector3.zero, tray.localScale, settings.trayAppear));
+
+            Squad squad = rules.SquadInSlot(slot);
+            SquadView view = AddSquad(squad);
+            for (int i = 0; i < view.Ants.Length; i++) view.Ants[i] = SpawnAnt(settings.goldenAnt.AntPrefab, BoardLayout.GoldenEntrance(i), settings.standScale);
+            Array.Resize(ref slotUsers, rules.SlotCount);
+            slotUsers[slot] = view;
+            Act(view, WalkToSlot(view, slot));
+            Select(squad); // the next tap on a bridge uses it
+            SoundMade?.Invoke(SoundId.Rescue);
+
+            if (queen == null) return;
+            WalkTo(queen, BoardLayout.QueenAside, 0f);
+            PlaceMarker(queenPlan.transform, BoardLayout.QueenPlanAside);
         }
 
         // Puts everything where it belongs in this state, without animation.
@@ -160,6 +208,7 @@ namespace AntBridge
             helpSigns.Clear();
             selected = null;
             isStuck = isFinishing = false;
+            stuckReport = null;
             queen = null;
             queenPlan = null;
             rules = state;
@@ -197,9 +246,9 @@ namespace AntBridge
 
             if (level.QueenMoves)
             {
-                queen = SpawnAnt(settings.queen, BoardLayout.QueenStart, settings.queenScale);
+                queen = SpawnAnt(settings.queen, rules.HasGoldenSquad ? BoardLayout.QueenAside : BoardLayout.QueenStart, settings.queenScale);
                 queenHome = Spawn(settings.queenHome, BoardLayout.QueenHome(rules.BridgeCount - 1));
-                queenPlan = SpawnMarker(settings.queenPlan.gameObject, BoardLayout.QueenPlan).GetComponent<QueenPlan>();
+                queenPlan = SpawnMarker(settings.queenPlan.gameObject, rules.HasGoldenSquad ? BoardLayout.QueenPlanAside : BoardLayout.QueenPlan).GetComponent<QueenPlan>();
             }
 
             RefreshMarkers();
@@ -213,9 +262,12 @@ namespace AntBridge
         // Markers face the camera and sit a little closer to it, so nothing on the board covers them.
         private Transform SpawnMarker(GameObject prefab, Vector3 position)
         {
-            Transform view = boardCamera.transform;
-            return pool.Get(prefab, position - view.forward * 1.5f, view.rotation).transform;
+            Transform marker = pool.Get(prefab, position, boardCamera.transform.rotation).transform;
+            PlaceMarker(marker, position);
+            return marker;
         }
+
+        private void PlaceMarker(Transform marker, Vector3 position) => marker.position = position - boardCamera.transform.forward * 1.5f;
 
         private SquadView SpawnInLane(Squad squad, int lane, int place, float offsetZ)
         {
@@ -588,6 +640,12 @@ namespace AntBridge
                 }
             }
 
+            if (rules.HasGoldenSquad && BoardLayout.IsOnExtraSlot(ray))
+            {
+                TrySelect(rules.SlotCount - 1);
+                return;
+            }
+
             if (!BoardLayout.TryGetTray(ray, out int column, out bool isLane)) return;
             if (isLane) TryDispatch(column);
             else TrySelect(column);
@@ -676,7 +734,7 @@ namespace AntBridge
         private void RequestRecall(int bridge)
         {
             if (!IsAllowed(LevelData.TapTarget.RecallButton, bridge)) return;
-            if (FindFreeSlot() < 0) ShakeSlots();
+            if (FindFreeSlot() < 0 && !rules.CanSwap(bridge)) ShakeSlots();
             else
             {
                 bridges[bridge].RecallRequested = true;
@@ -688,21 +746,32 @@ namespace AntBridge
         {
             bridges[bridge].RecallRequested = false;
             int slot = FindFreeSlot();
-            if (slot < 0 || !rules.CanRecall(bridge, slot))
+            bool isSwap = slot < 0 && rules.CanSwap(bridge);
+            if (isSwap) slot = rules.FindGolden();
+            else if (slot < 0 || !rules.CanRecall(bridge, slot))
             {
                 ShakeSlots();
                 return;
             }
 
             SquadView squad = squads[rules.SquadInBridge(bridge)];
+            SquadView golden = isSwap ? squads[rules.SquadInSlot(slot)] : null;
+            if (isSwap) Select(null);
             Remember();
-            rules.Recall(bridge, slot);
+            if (isSwap) rules.Swap(bridge);
+            else rules.Recall(bridge, slot);
             SoundMade?.Invoke(SoundId.Recall);
             bridges[bridge].IsReady = false;
             bridges[bridge].IsClear = false;
             slotUsers[slot] = squad;
             ReserveBridges(bridge);
             Act(squad, LeaveBridge(squad, bridge, slot));
+            if (isSwap)
+            {
+                ReserveBridges(bridge);
+                Act(golden, BecomeBridge(golden, bridge));
+            }
+
             ShowResult();
         }
 
@@ -783,7 +852,7 @@ namespace AntBridge
             FinishIfWon();
             if (rules.IsWon || rules.CanStillCarry()) return;
             isStuck = true;
-            StartCoroutine(ReportStuck());
+            stuckReport = StartCoroutine(ReportStuck());
         }
 
         // Lets every ant finish first, so the player can see why nothing works anymore.

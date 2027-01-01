@@ -275,7 +275,7 @@ namespace AntBridge.EditorTools
 
             string[] rest =
             {
-                "Icon_Pause", "Icon_Restart", "Icon_Undo", "Icon_Hint", "Icon_Home", "Icon_Arrow",
+                "Icon_Pause", "Icon_Restart", "Icon_Undo", "Icon_Coin", "Icon_Home", "Icon_Arrow",
                 "Icon_Next_White", "Icon_Play_White", "Marker_BridgeSite", "Marker_BridgeRecall", "Tutorial_Hand"
             };
             for (int i = 0; i < rest.Length; i++)

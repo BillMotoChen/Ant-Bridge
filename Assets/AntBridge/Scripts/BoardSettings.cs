@@ -59,6 +59,12 @@ namespace AntBridge
         [Tooltip("Speech bubble that shows which bridges she still needs.")]
         public QueenPlan queenPlan;
 
+        [Header("Golden ants")]
+        [Tooltip("The squad of the item button. It only builds bridges, because no food belongs to this color.")]
+        public AntType goldenAnt;
+        [Tooltip("Their waiting place pops up on the shore.")]
+        public TweenSettings trayAppear = new(0.3f, Ease.OutBack);
+
         [Header("Frog")]
         public Frog frog;
         [Tooltip("Speech bubble behind the food it wants.")]

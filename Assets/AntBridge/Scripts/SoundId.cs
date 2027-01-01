@@ -17,6 +17,7 @@ namespace AntBridge
         Rescue,
         Reveal,
         Eat,
-        Frog
+        Frog,
+        Coin
     }
 }

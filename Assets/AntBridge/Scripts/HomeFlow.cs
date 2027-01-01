@@ -15,6 +15,13 @@ namespace AntBridge
         [SerializeField] private Button settingsButton;
         [SerializeField] private SettingsWindow settings;
 
+        [Header("Lives and coins")]
+        [SerializeField] private EconomySettings economy;
+        [SerializeField] private LivesDisplay lives;
+        [SerializeField] private CoinDisplay coins;
+        [SerializeField] private Button livesButton;
+        [SerializeField] private LivesWindow livesWindow;
+
         [Header("Not finished yet")]
         [Tooltip("These only show the Coming soon message. Take a button out of this list when its feature is ready.")]
         [SerializeField] private Button[] comingSoonButtons;
@@ -23,6 +30,7 @@ namespace AntBridge
         private readonly ISaveService saveService = new EasySaveService();
 
         public PlayerData Player { get; private set; }
+        public Wallet Wallet { get; private set; }
         public int LevelCount => levels.Count;
         public int CurrentLevel => Player.level;
 
@@ -30,13 +38,18 @@ namespace AntBridge
         {
             Application.targetFrameRate = TargetFrameRate;
             Player = saveService.Load();
+            Wallet = new Wallet(Player, economy);
             settings.Connect(this);
+            lives.Connect(Wallet);
+            coins.Connect(Wallet);
+            livesWindow.Connect(this);
         }
 
         private void OnEnable()
         {
             playButton.onClick.AddListener(Play);
             settingsButton.onClick.AddListener(settings.Open);
+            livesButton.onClick.AddListener(livesWindow.Open);
             foreach (Button button in comingSoonButtons) button.onClick.AddListener(comingSoon.Show);
         }
 
@@ -44,6 +57,7 @@ namespace AntBridge
         {
             playButton.onClick.RemoveListener(Play);
             settingsButton.onClick.RemoveListener(settings.Open);
+            livesButton.onClick.RemoveListener(livesWindow.Open);
             foreach (Button button in comingSoonButtons) button.onClick.RemoveListener(comingSoon.Show);
         }
 
@@ -70,6 +84,7 @@ namespace AntBridge
         {
             GameAudio.Apply(Player);
             Localization.Use(Player.language);
+            Wallet.Refresh();
         }
 
         public void StartSavedLevel()
@@ -80,6 +95,12 @@ namespace AntBridge
 
         private void Play()
         {
+            if (Wallet.Lives <= 0)
+            {
+                livesWindow.Open();
+                return;
+            }
+
             playButton.interactable = false; // a second tap must not load the scene twice
             SavePlayer(); // the game scene reads the file again
             SceneManager.LoadScene(SceneNames.Game);

@@ -58,12 +58,13 @@ namespace AntBridge
         private readonly LevelData level;
         private readonly Squad[][] lanes;
         private readonly int[] laneFront;
-        private readonly Squad[] slots;
+        private Squad[] slots; // the golden squad brings one more
         private readonly Squad[] bridges;
         private readonly bool[] glued; // honey was carried over this bridge
         private readonly Squad[] lost; // the lost squad on each island, null when there is none or it was rescued
         private readonly FoodType[] frogs; // what the frog at each bridge wants, null when there is none or it left
         private readonly List<AntType> colors; // shared by all copies, gives each color a number
+        private Squad golden; // null until the player asks for it
         private readonly int[][] lineFront; // [island][line] = index of the front pile that is still there
 
         /// <summary>Food trips started by the last action, in order.</summary>
@@ -77,6 +78,7 @@ namespace AntBridge
         /// <summary>All food is home. The queen also needs every bridge at the same time.</summary>
         public bool IsWon => TripsLeft == 0 && (!level.QueenMoves || ReachableIslands == bridges.Length);
         public int SlotCount => slots.Length;
+        public bool HasGoldenSquad => golden != null;
         public int BridgeCount => bridges.Length;
         public int LaneCount => lanes.Length;
 
@@ -125,6 +127,7 @@ namespace AntBridge
             frogs = (FoodType[])other.frogs.Clone();
             lineFront = new int[other.lineFront.Length][];
             for (int i = 0; i < lineFront.Length; i++) lineFront[i] = (int[])other.lineFront[i].Clone();
+            golden = other.golden;
             TripsLeft = other.TripsLeft;
         }
 
@@ -155,6 +158,30 @@ namespace AntBridge
         public bool CanReachBridge(int bridge) => bridge <= ReachableIslands;
         public bool CanBuild(int slot, int bridge) => slots[slot] != null && bridges[bridge] == null && frogs[bridge] == null && CanReachBridge(bridge);
         public bool CanRecall(int bridge, int slot) => bridges[bridge] != null && !glued[bridge] && slots[slot] == null && CanReachBridge(bridge);
+
+        /// <summary>No slot is free, but the golden squad can lie down in this bridge and give its own slot to the ants there.</summary>
+        public bool CanSwap(int bridge) => FindGolden() >= 0 && bridges[bridge] != null && !glued[bridge] && CanReachBridge(bridge);
+
+        /// <summary>The slot where the golden squad waits, or -1.</summary>
+        public int FindGolden() => golden != null ? System.Array.IndexOf(slots, golden) : -1;
+
+        /// <summary>A golden squad comes to help and brings its own slot, which stays when it leaves.</summary>
+        public void AddGoldenSquad(AntType type)
+        {
+            golden = new Squad(type);
+            System.Array.Resize(ref slots, slots.Length + 1);
+            slots[^1] = golden;
+            Hauls.Clear();
+            Rescues.Clear();
+        }
+
+        /// <summary>The golden squad takes the place of a bridge, whose ants go to its slot.</summary>
+        public void Swap(int bridge)
+        {
+            slots[FindGolden()] = bridges[bridge];
+            bridges[bridge] = golden;
+            StartHauls();
+        }
 
         /// <summary>Sends the front squad of a lane to an empty slot.</summary>
         public void Dispatch(int lane, int slot)
@@ -221,10 +248,11 @@ namespace AntBridge
                     yield return next;
                 }
 
-                if (free < 0 || !CanRecall(bridge, free)) continue;
-                var recalled = new BoardRules(this);
-                recalled.Recall(bridge, free);
-                yield return recalled;
+                if (free < 0 ? !CanSwap(bridge) : !CanRecall(bridge, free)) continue;
+                var opened = new BoardRules(this);
+                if (free < 0) opened.Swap(bridge);
+                else opened.Recall(bridge, free);
+                yield return opened;
             }
         }
 
@@ -241,9 +269,10 @@ namespace AntBridge
             long key = 0;
             foreach (int front in laneFront) key = key * 64 + front;
 
-            // Which slot a squad stands in does not matter, so only count each color: 2 bits, 3 slots at most.
+            // Which slot a squad stands in does not matter, so only count each color. 3 bits are enough
+            // for 4 slots, and 18 bits for an empty slot, 4 colors and the golden squad.
             long slotColors = 0;
-            foreach (Squad squad in slots) slotColors += 1L << (2 * ColorNumber(squad));
+            foreach (Squad squad in slots) slotColors += 1L << (3 * ColorNumber(squad));
             key = key * (1L << 18) + slotColors;
             foreach (Squad squad in bridges) key = key * 8 + ColorNumber(squad);
             foreach (Squad squad in lost) key = key * 2 + (squad != null ? 1 : 0);

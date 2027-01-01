@@ -109,6 +109,23 @@ MonoBehaviour:
   queenHome: {fileID: 3025914113239887237, guid: 17ae869b8f6d9407db9e271a8cd93699, type: 3}
   queenScale: 1.4
   queenPlan: {fileID: 6932794332153750201, guid: 7c3ae2f9a0ba14a5fb3c705e61384bad, type: 3}
+  goldenAnt: {fileID: 11400000, guid: 0c4b1a3fba8634623a5d9d40f3fb8fad, type: 2}
+  trayAppear:
+    duration: 0.3
+    ease: 27
+    customEase:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    cycles: 1
+    cycleMode: 0
+    startDelay: 0
+    endDelay: 0
+    useUnscaledTime: 0
+    _useFixedUpdate: 0
+    _updateType: 0
   frog: {fileID: 2027628912775902721, guid: 5fc8988249a6745c1977e68a8ba03658, type: 3}
   frogWish: {fileID: 6721638648434431047, guid: 6a8e1f453fb3747ef980229491685358, type: 3}
   feed:
