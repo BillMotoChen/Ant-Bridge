@@ -23,7 +23,8 @@ namespace AntBridge
         public int lives;
         public int coins;
         public int goldenAnts;
-        public long lifeTimerStart; // UTC time in ticks when the countdown for the next life began; 0 = no countdown
+        public long lifeProgress; // time already waited for the next life, in ticks
+        public long lifeClock; // real UTC time in ticks up to which the waiting was counted; 0 = not known yet
 
         public bool hasSeenGoldenAnt; // the tip was shown
         public bool hasUsedGoldenAnt; // the first use is free

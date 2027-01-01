@@ -232,6 +232,7 @@ namespace AntBridge.EditorTools
 
             SetTip(levels, 4, "tip_refill", "Tip_Refill");
             SetTip(levels, 6, "tip_white", "Tip_White");
+            SetTip(levels, 7, "tip_golden", "Tip_Golden");
             SetTip(levels, 8, "tip_huge", "Tip_Huge");
             SetTip(levels, 10, "tip_honey", "Tip_Honey");
             SetTip(levels, 12, "tip_lost", "Tip_Lost");
@@ -516,12 +517,18 @@ namespace AntBridge.EditorTools
             var bottom = new Vector2(0.5f, 0f);
             Image pause = IconButton("Pause Button", "Icon_Pause", safe, topLeft, new Vector2(14f, -10f), new Vector2(44f, 46f));
             Button restart = AddButton(IconButton("Restart Button", "Icon_Restart", safe, topRight, new Vector2(-14f, -10f), new Vector2(44f, 46f)));
-            Image undoBack = PriceButton("Undo Button", "Btn_White", "Icon_Undo", safe, bottom, new Vector2(-124f, 10f), new Vector2(114f, 46f), 34f, Ink, out PriceTag undoPrice);
+            // Undo and the items share the bottom row, which stays centered. There is room for one more button of this size.
+            RectTransform items = Rect("Items", safe);
+            Place(items, bottom, new Vector2(0f, 10f), new Vector2(366f, 46f));
+            var itemLayout = items.gameObject.AddComponent<HorizontalLayoutGroup>();
+            itemLayout.spacing = 10f * UiScale;
+            itemLayout.childAlignment = TextAnchor.MiddleCenter;
+            itemLayout.childControlWidth = itemLayout.childControlHeight = false;
+            itemLayout.childForceExpandWidth = itemLayout.childForceExpandHeight = false;
+            Image undoBack = PriceButton("Undo Button", "Btn_White", "Icon_Undo", items, bottom, Vector2.zero, new Vector2(114f, 46f), 34f, Ink, out PriceTag undoPrice);
             Button undo = AddButton(undoBack);
-            Image goldenBack = PriceButton("Golden Ant Button", "Btn_Blue", "Icon_GoldenAnt", safe, bottom, new Vector2(124f, 10f), new Vector2(114f, 46f), 42f, Color.white, out PriceTag goldenPrice);
+            Image goldenBack = PriceButton("Golden Ant Button", "Btn_Blue", "Icon_GoldenAnt", items, bottom, Vector2.zero, new Vector2(114f, 46f), 42f, Color.white, out PriceTag goldenPrice);
             Button golden = AddButton(goldenBack);
-            Image coinPill = Pill("Coins", "Icon_Coin", safe, bottom, new Vector2(8f, 18f), 92f);
-            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
 
             Image title = Picture("Level Title", "Btn_White", safe, top, new Vector2(0f, -10f), new Vector2(166f, 46f));
             TMP_Text label = Label("Level 1", title.transform, new Vector2(0f, -4f), new Vector2(150f, 20f), 16f);
@@ -591,6 +598,15 @@ namespace AntBridge.EditorTools
             Image stuckRestart = LifeButton("Stuck Restart Button", "Icon_Restart", stuckPanel.transform, new Vector2(0f, 30f), new Vector2(140f, 52f));
             stuckScreen.gameObject.SetActive(false);
 
+            // Below the level title and above all windows, only for a moment.
+            RectTransform noticeArea = Rect("Coin Notice Area", canvasObject.transform);
+            Stretch(noticeArea, 0f, 0f);
+            noticeArea.gameObject.AddComponent<SafeAreaRoot>();
+            Image coinPill = Pill("Coins", "Icon_Coin", noticeArea, top, new Vector2(4f, -64f), 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
+            coinPill.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+
+            Connect(hud, "coinNotice", coinPill.gameObject.AddComponent<Toast>());
             Connect(hud, "pauseScreen", pauseScreen.gameObject);
             Connect(hud, "pausePanel", pausePanel.rectTransform);
             Connect(hud, "stuckScreen", stuckScreen.gameObject);
@@ -622,6 +638,8 @@ namespace AntBridge.EditorTools
             Connect(flow, "goldenAntButton", golden);
             Connect(flow, "economy", GetEconomy());
             Connect(flow, "giveUpWindow", AddGiveUpWindow(canvasObject.transform));
+            Connect(flow, "buyWindow", AddBuyWindow(canvasObject.transform));
+            Connect(flow, "tutorialHand", tutorial);
             Connect(flow, "livesWindow", AddLivesWindow(canvasObject.transform));
             Connect(flow, "nextButton", AddButton(next));
             Connect(flow, "stuckUndoButton", AddButton(stuckUndo));
@@ -802,11 +820,16 @@ namespace AntBridge.EditorTools
             return label;
         }
 
-        internal static LivesDisplay AddLivesDisplay(Component target, TMP_Text count, TMP_Text timer)
+        internal static LivesDisplay AddLivesDisplay(Component target, TMP_Text count, TMP_Text timer, Image back, float widthWithoutTimer, float heightWithoutTimer = 34f)
         {
             var display = target.gameObject.AddComponent<LivesDisplay>();
             Connect(display, "countLabel", count);
             Connect(display, "timerLabel", timer);
+            Connect(display, "back", back.rectTransform);
+            var data = new SerializedObject(display);
+            data.FindProperty("sizeWithTimer").vector2Value = back.rectTransform.sizeDelta;
+            data.FindProperty("sizeWithoutTimer").vector2Value = new Vector2(widthWithoutTimer, heightWithoutTimer) * UiScale;
+            data.ApplyModifiedPropertiesWithoutUndo();
             return display;
         }
 
@@ -893,7 +916,7 @@ namespace AntBridge.EditorTools
             TMP_Text count = Label("5", heart.transform, new Vector2(0f, -32f), new Vector2(90f, 56f), 44f);
             count.color = Color.white;
             TMP_Text timer = Label("6:59", panel.transform, new Vector2(0f, -90f), new Vector2(180f, 42f), 32f);
-            Image coinPill = Pill("Coins", "Icon_Coin", panel.transform, top, new Vector2(8f, -138f), 92f);
+            Image coinPill = Pill("Coins", "Icon_Coin", panel.transform, bottom, new Vector2(8f, 100f), 92f);
             CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
             Image buy = PriceButton("Buy Life Button", "Btn_Orange", "Icon_Heart", panel.transform, bottom, new Vector2(0f, 24f), new Vector2(190f, 66f), 44f, Color.white, out PriceTag price);
             TMP_Text one = Label("+1", buy.transform, Vector2.zero, Vector2.zero, 18f);
@@ -905,12 +928,35 @@ namespace AntBridge.EditorTools
             var window = canvas.gameObject.AddComponent<LivesWindow>();
             Connect(window, "screen", screen.gameObject);
             Connect(window, "panel", panel.rectTransform);
-            Connect(window, "lives", AddLivesDisplay(panel, count, timer));
+            Connect(window, "lives", AddLivesDisplay(panel, count, timer, panel, 300f, 226f));
             Connect(window, "coins", coins);
             Connect(window, "buyButton", AddButton(buy));
             Connect(window, "price", price);
             Connect(window, "closeButton", AddButton(close));
             Connect(window, "economy", GetEconomy());
+            screen.gameObject.SetActive(false);
+            return window;
+        }
+
+        private static BuyWindow AddBuyWindow(Transform canvas)
+        {
+            Vector2 top = new(0.5f, 1f), bottom = new(0.5f, 0f), center = new(0.5f, 0.5f);
+            Image panel = AddWindow("Buy", canvas, new Vector2(310f, 338f), out RectTransform screen);
+            Image picture = Picture("Picture", "Tip_Golden", panel.transform, top, new Vector2(0f, -28f), new Vector2(260f, 156f));
+            Image coinPill = Pill("Coins", "Icon_Coin", panel.transform, bottom, new Vector2(8f, 104f), 92f);
+            CoinDisplay coins = AddCoinDisplay(coinPill, PillLabel("200", coinPill.transform, 18f, 68f));
+            Image buy = PriceButton("Buy Button", "Btn_Orange", "Icon_Plus_White", panel.transform, bottom, new Vector2(0f, 24f), new Vector2(190f, 66f), 34f, Color.white, out PriceTag price);
+            Image close = Picture("Close Button", "Btn_Orange", panel.transform, new Vector2(1f, 1f), new Vector2(12f, 14f), new Vector2(48f, 50f));
+            Picture("Icon", "Icon_Close_White", close.transform, center, new Vector2(0f, 3f), new Vector2(34f, 34f));
+
+            var window = canvas.gameObject.AddComponent<BuyWindow>();
+            Connect(window, "screen", screen.gameObject);
+            Connect(window, "panel", panel.rectTransform);
+            Connect(window, "picture", picture);
+            Connect(window, "coins", coins);
+            Connect(window, "buyButton", AddButton(buy));
+            Connect(window, "priceTag", price);
+            Connect(window, "closeButton", AddButton(close));
             screen.gameObject.SetActive(false);
             return window;
         }

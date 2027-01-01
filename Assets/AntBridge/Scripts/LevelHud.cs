@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AntBridge
 {
-    /// <summary>Level number, progress bar the coin and item buttons, and the windows for pausing, winning and being stuck.</summary>
+    /// <summary>Level number, progress bar, the coin and item buttons, and the windows for pausing, winning and being stuck.</summary>
     public class LevelHud : MonoBehaviour
     {
         private const float DisabledAlpha = 0.5f;
@@ -20,6 +20,8 @@ namespace AntBridge
         [SerializeField] private CanvasGroup goldenAntButton;
         [SerializeField] private PriceTag goldenAntPrice;
         [SerializeField] private CoinDisplay coins;
+        [Tooltip("Shows the coins for a moment when some are spent.")]
+        [SerializeField] private Toast coinNotice;
 
         [Header("Pause window")]
         [SerializeField] private GameObject pauseScreen;
@@ -96,8 +98,8 @@ namespace AntBridge
             stuckGoldenAntPrice.ShowCount(count);
         }
 
+        public void ShowCoins() => coinNotice.Show();
         public void ShakeUndo() => Shake(undoButton.transform);
-        public void ShakeGoldenAnt() => Shake(goldenAntButton.transform);
 
         // Shakes the whole row in the stuck window, because a layout group places the buttons there.
         private void Shake(Transform button)

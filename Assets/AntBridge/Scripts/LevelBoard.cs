@@ -110,6 +110,7 @@ namespace AntBridge
         private int deliveredFood, totalFood;
         private bool isStuck, isFinishing;
         private Coroutine stuckReport;
+        private bool isTeachingGolden; // the finger shows what the golden ants are for
         private Ant queen; // only in levels where she moves
         private Transform queenHome;
         private QueenPlan queenPlan;
@@ -135,6 +136,7 @@ namespace AntBridge
         public void Load(LevelData levelData)
         {
             level = levelData;
+            isTeachingGolden = false;
             history.Clear();
             Show(new BoardRules(level));
         }
@@ -165,11 +167,12 @@ namespace AntBridge
         }
 
         /// <summary>A squad that can build any bridge walks in, with one more slot. Moves made before cannot be taken back.</summary>
-        public void CallGoldenSquad()
+        public void CallGoldenSquad(bool isFirstTime)
         {
             if (!CanCallGoldenSquad) return;
             if (stuckReport != null) StopCoroutine(stuckReport);
             isStuck = false;
+            isTeachingGolden = isFirstTime;
             history.Clear();
             UndoAvailableChanged?.Invoke(false);
 
@@ -542,7 +545,7 @@ namespace AntBridge
         {
             point = default;
             LevelData.TutorialStep step = rules != null && !rules.IsWon ? CurrentStep : null;
-            if (step == null) return TryGetQueenHint(out point);
+            if (step == null) return TryGetGoldenHint(out point) || TryGetQueenHint(out point);
 
             switch (step.target)
             {
@@ -559,6 +562,18 @@ namespace AntBridge
                     point = isChosen ? bridges[step.index].Marker.position : BoardLayout.SlotTapPoint(FindSlotOf(step.squad));
                     return true;
             }
+        }
+
+        // The first golden squad waits: point at the next bridge it can build.
+        private bool TryGetGoldenHint(out Vector3 point)
+        {
+            point = default;
+            if (!isTeachingGolden || rules.IsWon) return false;
+            int slot = rules.FindGolden();
+            int bridge = rules.ReachableIslands;
+            if (slot < 0 || bridge >= rules.BridgeCount || !rules.CanBuild(slot, bridge)) return false;
+            point = rules.SquadInSlot(slot) == selected ? bridges[bridge].Marker.position : BoardLayout.SlotTapPoint(slot);
+            return true;
         }
 
         // All food is home but the queen cannot cross yet: point at the next tap that builds the missing bridge.

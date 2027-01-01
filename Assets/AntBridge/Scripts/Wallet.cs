@@ -4,12 +4,14 @@ namespace AntBridge
 {
     /// <summary>
     /// The player's lives, coins and golden ants. The only script that changes them, apart from the debug menu.
-    /// It works with the clock of the phone, so lives also come back while the game is closed.
+    /// Lives also come back while the game is closed. That time comes from GameClock, never from the phone,
+    /// so without internet it is added later, as soon as the real time is known.
     /// </summary>
     public class Wallet
     {
         private readonly PlayerData player;
         private readonly EconomySettings settings;
+        private double countedUntil; // GameClock.Seconds of the last update
 
         /// <summary>Something in the wallet has a new value.</summary>
         public event Action Changed;
@@ -20,7 +22,7 @@ namespace AntBridge
 
         /// <summary>Time until the next life. Zero when no life is on its way.</summary>
         public TimeSpan TimeToNextLife =>
-            player.lifeTimerStart == 0 ? TimeSpan.Zero : new TimeSpan(Math.Max(0, player.lifeTimerStart + TicksPerLife - DateTime.UtcNow.Ticks));
+            player.lives >= settings.maxLives ? TimeSpan.Zero : new TimeSpan(Math.Max(0, TicksPerLife - player.lifeProgress));
 
         private long TicksPerLife => (long)(settings.minutesPerLife * TimeSpan.TicksPerMinute);
 
@@ -28,6 +30,7 @@ namespace AntBridge
         {
             this.player = player;
             this.settings = settings;
+            countedUntil = GameClock.Seconds;
             Update();
         }
 
@@ -96,18 +99,30 @@ namespace AntBridge
 
             int before = player.lives;
             player.lives = Math.Max(0, player.lives);
-            if (player.lives >= settings.maxLives)
+            player.lifeProgress = Math.Max(0, player.lifeProgress) + TimeSinceLastUpdate();
+            if (player.lives < settings.maxLives)
             {
-                player.lifeTimerStart = 0;
-                return player.lives != before;
+                long gained = Math.Min(player.lifeProgress / TicksPerLife, settings.maxLives - player.lives);
+                player.lives += (int)gained;
+                player.lifeProgress -= gained * TicksPerLife;
             }
 
-            long now = DateTime.UtcNow.Ticks;
-            if (player.lifeTimerStart <= 0 || player.lifeTimerStart > now) player.lifeTimerStart = now; // not started yet, or the clock was set back
-            long gained = Math.Min((now - player.lifeTimerStart) / TicksPerLife, settings.maxLives - player.lives);
-            player.lives += (int)gained;
-            player.lifeTimerStart = player.lives >= settings.maxLives ? 0 : player.lifeTimerStart + gained * TicksPerLife;
+            if (player.lives >= settings.maxLives) player.lifeProgress = 0; // the next countdown starts from the beginning
             return player.lives != before;
+        }
+
+        private long TimeSinceLastUpdate()
+        {
+            double seconds = GameClock.Seconds;
+            long passed = (long)((seconds - countedUntil) * TimeSpan.TicksPerSecond);
+            countedUntil = seconds;
+            if (player.lifeClock > 0) player.lifeClock += passed;
+            if (!GameClock.TryGetTime(out long now)) return passed;
+
+            // The real time is known: also count what passed while the game was closed or asleep.
+            long missed = player.lifeClock > 0 ? Math.Max(0, now - player.lifeClock) : 0;
+            player.lifeClock = Math.Max(now, player.lifeClock);
+            return passed + missed;
         }
     }
 }

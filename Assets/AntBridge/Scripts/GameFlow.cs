@@ -22,6 +22,8 @@ namespace AntBridge
         [SerializeField] private Button goldenAntButton;
         [SerializeField] private Button nextButton;
         [SerializeField] private GiveUpWindow giveUpWindow;
+        [SerializeField] private BuyWindow buyWindow;
+        [SerializeField] private TutorialHand tutorialHand;
         [Tooltip("Opens when no life is left to start a level.")]
         [SerializeField] private LivesWindow livesWindow;
 
@@ -53,7 +55,9 @@ namespace AntBridge
             Wallet = new Wallet(Player, economy);
             audioToggles.Connect(this);
             livesWindow.Connect(this);
+            buyWindow.Connect(Wallet);
             hud.Connect(Wallet);
+            GameClock.Ask();
         }
 
         private void OnEnable()
@@ -110,6 +114,7 @@ namespace AntBridge
         private void OnApplicationPause(bool isPaused)
         {
             if (isPaused) SavePlayer();
+            else GameClock.Ask();
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -140,10 +145,12 @@ namespace AntBridge
             if (tipWindow != null) tipWindow.Hide();
             if (!string.IsNullOrEmpty(level.TipText))
             {
+                if (level.TipText == economy.goldenAntTip) Player.hasSeenGoldenAnt = true;
                 OpenTip(level.TipPicture, level.TipText);
                 return;
             }
 
+            // For players who were already past the level that explains them.
             if (Player.hasSeenGoldenAnt || !IsGoldenAntUnlocked) return;
             Player.hasSeenGoldenAnt = true;
             SavePlayer();
@@ -160,6 +167,7 @@ namespace AntBridge
         private void OnLevelCompleted()
         {
             giveUpWindow.Hide();
+            buyWindow.Hide();
             Player.level = CurrentLevel % levels.Count + 1;
             Wallet.AddCoins(economy.winReward);
             SavePlayer();
@@ -170,6 +178,7 @@ namespace AntBridge
         private void OnStuck(int delivered, int total)
         {
             giveUpWindow.Hide();
+            buyWindow.Hide();
             ShowPrices();
             hud.ShowStuck(delivered, total);
             GameAudio.Play(SoundId.Stuck);
@@ -223,7 +232,12 @@ namespace AntBridge
         private void ShowPrices()
         {
             hud.ShowUndoPrice(economy.undoPrice, Wallet.CanPay(economy.undoPrice));
-            hud.ShowGoldenAnt(IsGoldenAntUnlocked, board.CanCallGoldenSquad);
+            bool canUseGoldenAnt = IsGoldenAntUnlocked && board.CanCallGoldenSquad;
+            hud.ShowGoldenAnt(IsGoldenAntUnlocked, canUseGoldenAnt);
+
+            // The finger shows the button until it was used once, but does not stay when the player starts without it.
+            bool isNew = canUseGoldenAnt && !Player.hasUsedGoldenAnt && !board.IsInProgress;
+            tutorialHand.Button = isNew ? (RectTransform)goldenAntButton.transform : null;
             if (!Player.hasUsedGoldenAnt) hud.ShowGoldenAntPrice(0, true); // the first one is free
             else if (Wallet.GoldenAnts > 0) hud.ShowGoldenAntCount(Wallet.GoldenAnts);
             else hud.ShowGoldenAntPrice(economy.goldenAntPrice, Wallet.CanPay(economy.goldenAntPrice));
@@ -235,29 +249,32 @@ namespace AntBridge
             if (!Wallet.TryPay(economy.undoPrice))
             {
                 hud.ShakeUndo();
+                hud.ShowCoins();
                 GameAudio.Play(SoundId.NotAllowed);
                 return;
             }
 
             SavePlayer();
             hud.HideStuck();
+            hud.ShowCoins();
             board.Undo();
         }
 
         private void UseGoldenAnt()
         {
             if (!board.CanCallGoldenSquad) return;
-            if (Player.hasUsedGoldenAnt && !Wallet.TryTakeGoldenAnt())
-            {
-                hud.ShakeGoldenAnt();
-                GameAudio.Play(SoundId.NotAllowed);
-                return;
-            }
+            if (Player.hasUsedGoldenAnt && Wallet.GoldenAnts <= 0) buyWindow.Ask(economy.goldenAntPicture, economy.goldenAntPrice, CallGoldenSquad);
+            else CallGoldenSquad();
+        }
 
+        private void CallGoldenSquad()
+        {
+            bool isFirstTime = !Player.hasUsedGoldenAnt;
+            if (!board.CanCallGoldenSquad || (!isFirstTime && !Wallet.TryTakeGoldenAnt())) return;
             Player.hasUsedGoldenAnt = true;
             SavePlayer();
             hud.HideStuck();
-            board.CallGoldenSquad();
+            board.CallGoldenSquad(isFirstTime);
             ShowPrices();
         }
 

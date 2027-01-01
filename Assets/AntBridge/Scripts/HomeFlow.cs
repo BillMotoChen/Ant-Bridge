@@ -43,6 +43,7 @@ namespace AntBridge
             lives.Connect(Wallet);
             coins.Connect(Wallet);
             livesWindow.Connect(this);
+            GameClock.Ask();
         }
 
         private void OnEnable()
@@ -71,6 +72,7 @@ namespace AntBridge
         private void OnApplicationPause(bool isPaused)
         {
             if (isPaused) SavePlayer();
+            else GameClock.Ask();
         }
 
         private void OnApplicationFocus(bool hasFocus)
